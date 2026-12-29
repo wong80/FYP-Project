@@ -65,6 +65,35 @@ def test_a_transitive_dependency_needs_only_the_lock_file() -> None:
     assert outcome.before == "1.26.5"
 
 
+def declaring(version: str) -> Tree:
+    metadata = f'[[manifest.dependency-metadata]]\nname = "sdist-only"\nversion = "{version}"\n\n'
+    start = WORKSPACE["uv.lock"].index("[[package]]")
+    text = WORKSPACE["uv.lock"]
+    return Tree(WORKSPACE | {"uv.lock": text[:start] + metadata + text[start:]})
+
+
+@pytest.mark.parametrize(
+    ("declared", "exemption"),
+    [
+        ("1.0", ("--no-binary-package", "sdist-only", "--upgrade-package", "sdist-only==1.0")),
+        ("1.1", ()),
+    ],
+)
+def test_a_package_without_a_wheel_must_say_what_it_needs_and_keeps_its_version(
+    declared: str, exemption: tuple[str, ...]
+) -> None:
+    urllib3 = target(alert("urllib3", "2.2.2", manifest="uv.lock"))
+    argv = planned(plan(urllib3, declaring(declared))).commands[0].argv
+    upgrade = ("--upgrade-package", "urllib3==2.2.2")
+    assert argv == ("uv", "lock", *EXEMPT, *exemption, *upgrade)
+
+
+def test_a_vulnerable_package_without_a_wheel_is_not_held_at_its_old_version() -> None:
+    itself = target(alert("sdist-only", "1.1", manifest="uv.lock", vulnerable="< 1.1"))
+    argv = planned(plan(itself, declaring("1.0"))).commands[0].argv
+    assert argv == (*UPGRADE, "sdist-only==1.1")
+
+
 def test_a_workspace_below_the_repository_root_is_locked_where_it_lives() -> None:
     tree = Tree({f"backend/{path}": text for path, text in WORKSPACE.items()})
     outcome = planned(plan(target(alert(manifest="backend/uv.lock")), tree))

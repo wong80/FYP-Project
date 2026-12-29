@@ -38,6 +38,8 @@ It needs no secret. The reason is in [decision 10](decisions/0010-dependabot-use
 
 After running a package manager it looks at the files again and opens a pull request only if the vulnerable version is gone.
 
+The job may write to the repository, so it never runs code from packages: npm skips install scripts, and uv builds nothing except the projects of the repository itself. A Python package without a wheel tells uv what it needs only while it is built. If the log says "Wheels are required", write its needs under `[[tool.uv.dependency-metadata]]` in `pyproject.toml` and run `uv lock`, as this repository does for `mljar-scikit-plot`. The auto-fix then keeps that package at its locked version.
+
 ## What the log says
 
 | Word | Meaning | Your move |

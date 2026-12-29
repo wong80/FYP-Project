@@ -18,6 +18,12 @@ members = [
     "chiller-power-forecasting",
 ]
 
+[[manifest.dependency-metadata]]
+name = "mljar-scikit-plot"
+version = "0.3.12"
+requires-dist = ["matplotlib>=1.4.0", "scikit-learn>=1.1.0", "joblib>=0.10"]
+requires-python = ">=3.9"
+
 [[package]]
 name = "aiohappyeyeballs"
 version = "2.7.1"

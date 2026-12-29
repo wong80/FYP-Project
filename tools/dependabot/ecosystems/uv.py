@@ -1,6 +1,6 @@
 import posixpath
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -24,9 +24,10 @@ LOCAL_SOURCES = ("virtual", "editable", "directory")
 
 def plan(target: Target, files: Files) -> Plan | Skip:
     lock = target.manifest
-    packages = _packages(lock, files)
-    if packages is None:
+    content = _read(lock, files)
+    if content is None:
         return missing(lock)
+    packages = content.get("package", [])
     name = normalise(target.package)
     locked = [entry["version"] for entry in packages if entry["name"] == name]
     if not locked:
@@ -42,10 +43,7 @@ def plan(target: Target, files: Files) -> Plan | Skip:
     reported = any(alert.manifest != lock for alert in target.alerts)
     if not vulnerable and not (reported and changes.edits):
         return already_fixed(target, lock)
-    argv = ["uv", "lock", "--no-build"]
-    for entry in packages:
-        if not entry.get("wheels"):
-            argv += ["--no-binary-package", entry["name"]]
+    argv = ["uv", "lock", "--no-build", *_exemptions(content, name)]
     if vulnerable:
         newer = any(parse(version) > target.patched for version in locked)
         argv += ["--upgrade-package", f"{name}{'>=' if newer else '=='}{target.patched}"]
@@ -63,24 +61,35 @@ def workspace_lock(manifest: str, files: Files) -> str:
     if path.name == "pyproject.toml":
         for directory in path.parents:
             lock = str(directory / "uv.lock")
-            packages = _packages(lock, files)
-            if packages is not None and manifest in _manifests(lock, packages):
+            content = _read(lock, files)
+            if content is not None and manifest in _manifests(lock, content.get("package", [])):
                 return lock
     return manifest
 
 
-def _packages(lock: str, files: Files) -> list[Mapping[str, Any]] | None:
+def _exemptions(content: Mapping[str, Any], upgraded: str) -> Iterator[str]:
+    metadata = content.get("manifest", {}).get("dependency-metadata", [])
+    declared = {(entry["name"], entry.get("version")) for entry in metadata}
+    for entry in content["package"]:
+        name, version = entry["name"], entry.get("version")
+        known = not declared.isdisjoint({(name, version), (name, None)})
+        if any(kind in entry["source"] for kind in LOCAL_SOURCES):
+            yield from ("--no-binary-package", name)
+        elif known and name != upgraded and not entry.get("wheels"):
+            yield from ("--no-binary-package", name, "--upgrade-package", f"{name}=={version}")
+
+
+def _read(lock: str, files: Files) -> Mapping[str, Any] | None:
     content = files.read(lock)
     if content is None:
         return None
     try:
-        packages: list[Mapping[str, Any]] = tomllib.loads(content).get("package", [])
+        return tomllib.loads(content)
     except ValueError as error:
         raise FixError(f"{lock} cannot be read: {error}") from error
-    return packages
 
 
-def _manifests(lock: str, packages: list[Mapping[str, Any]]) -> list[str]:
+def _manifests(lock: str, packages: Sequence[Mapping[str, Any]]) -> list[str]:
     directories = ["."]
     for entry in packages:
         directories += [entry["source"][kind] for kind in LOCAL_SOURCES if kind in entry["source"]]
