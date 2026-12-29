@@ -153,10 +153,14 @@ void configTime(long offset, int summerTime, const char*, const char*, const cha
 }
 
 void HardwareSerial::begin(unsigned long baud, std::uint32_t, std::int8_t rx, std::int8_t tx) {
+  isOpen_ = true;
   say() << "uart" << number_ << " begin " << baud << " rx=" << int{rx} << " tx=" << int{tx} << "\n";
 }
 
-void HardwareSerial::end() { say() << "uart" << number_ << " end\n"; }
+void HardwareSerial::end() {
+  isOpen_ = false;
+  say() << "uart" << number_ << " end\n";
+}
 
 int HardwareSerial::available() {
   if (number_ == 0 && !state().typed.empty()) return static_cast<int>(state().typed.size());
@@ -198,6 +202,7 @@ std::size_t HardwareSerial::printf(const char* format, ...) {
 }
 
 void HardwareSerial::setDebugOutput(bool enabled) {
+  if (!isOpen_) return;
   say() << "uart" << number_ << " debug " << enabled << "\n";
 }
 

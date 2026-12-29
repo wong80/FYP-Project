@@ -48,6 +48,7 @@ class HardwareSerial {
   }
 
   int number_;
+  bool isOpen_ = false;
 };
 
 extern HardwareSerial Serial;

@@ -67,6 +67,10 @@ def test_system_messages_are_silenced_before_the_meters_start(three_phase: Board
     assert texts.index("log level * 0") < texts.index("uart0 begin 9600 rx=33 tx=32")
 
 
+def test_error_messages_of_the_core_stay_off_the_bus_of_meter_1(three_phase: Board) -> None:
+    assert three_phase.run().about("uart0 debug") == ["uart0 debug 0"]
+
+
 def test_single_phase_has_exactly_one_meter_and_a_console(single_phase: Board) -> None:
     log = single_phase.run(RTC_SET, METER_1, seconds=60)
     assert log.about("uart1 begin", "uart2 begin") == ["uart1 begin 9600 rx=33 tx=32"]
