@@ -95,8 +95,9 @@ BY_SUFFIX = {
     ".yml": YAML,
 }
 BY_NAME = {
+    ".clang-format": YAML,
     ".dockerignore": WHOLE_LINE,
-    ".env.example": WHOLE_LINE,
+    ".env.example": YAML,
     ".gitattributes": WHOLE_LINE,
     ".gitignore": WHOLE_LINE,
     ".ignore": WHOLE_LINE,
@@ -122,7 +123,9 @@ BY_FENCE = {
     "yml": ".yaml",
 }
 FENCE = re.compile(r"^(?P<indent>\s*)(?P<ticks>```+|~~~+)\s*(?P<language>[\w+#.-]*)")
-DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+HEREDOC = re.compile(
+    r"<<-?(['\"]?)(?P<language>\w+)\1.*\n(?P<body>(?:.*\n)*?)\s*(?P=language)$", re.MULTILINE
+)
 BOUNDARY = " \t\n:,=([{!&|;"
 
 
@@ -134,7 +137,12 @@ def find_comments(path: Path, text: str) -> list[Finding]:
     syntax = BY_NAME.get(path.name) or BY_SUFFIX.get(path.suffix.lower())
     if syntax is None:
         return []
-    return [Finding(path, line, _describe(comment)) for line, comment in _Scanner(text, syntax)]
+    found = [Finding(path, line, _describe(comment)) for line, comment in _Scanner(text, syntax)]
+    if syntax is SHELL:
+        for heredoc in HEREDOC.finditer(text):
+            before = text.count("\n", 0, heredoc.start("body"))
+            found += _embedded_comments(path, before, heredoc["language"], heredoc["body"])
+    return found
 
 
 def _describe(comment: str) -> str:
@@ -155,11 +163,25 @@ def _python_comments(path: Path, text: str) -> list[Finding]:
         and not (token.start == (1, 0) and token.string.startswith("#!"))
     ]
     found += [
-        Finding(path, node.body[0].lineno, "docstring in code")
+        Finding(path, node.lineno, "docstring in code")
         for node in ast.walk(tree)
-        if isinstance(node, DOCUMENTED) and ast.get_docstring(node, clean=False) is not None
+        if isinstance(node, ast.Expr) and _is_text(node.value)
     ]
     return sorted(found)
+
+
+def _is_text(value: ast.expr) -> bool:
+    return isinstance(value, ast.JoinedStr) or (
+        isinstance(value, ast.Constant) and isinstance(value.value, str)
+    )
+
+
+def _embedded_comments(path: Path, before: int, language: str, text: str) -> Iterator[Finding]:
+    suffix = BY_FENCE.get(language.lower())
+    if suffix is not None:
+        for finding in find_comments(Path(f"fence{suffix}"), text):
+            if not finding.message.startswith("cannot parse"):
+                yield Finding(path, before + finding.line, finding.message)
 
 
 def _fenced_comments(path: Path, text: str) -> Iterator[Finding]:
@@ -174,12 +196,8 @@ def _fenced_comments(path: Path, text: str) -> Iterator[Finding]:
         indent, ticks = len(opening["indent"]), opening["ticks"]
         while index < len(lines) and not lines[index].strip().startswith(ticks):
             index += 1
-        suffix = BY_FENCE.get(opening["language"].lower())
-        if suffix is not None:
-            body = "\n".join(line[indent:] for line in lines[start:index]) + "\n"
-            for finding in find_comments(Path(f"fence{suffix}"), body):
-                if not finding.message.startswith("cannot parse"):
-                    yield Finding(path, start + finding.line, finding.message)
+        body = "\n".join(line[indent:] for line in lines[start:index]) + "\n"
+        yield from _embedded_comments(path, start, opening["language"], body)
         index += 1
 
 
