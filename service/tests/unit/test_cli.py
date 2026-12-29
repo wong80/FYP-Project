@@ -1,4 +1,5 @@
 import json
+import logging
 import sys
 
 import pytest
@@ -28,7 +29,14 @@ def test_command_names_match_the_parser() -> None:
 
 
 @pytest.mark.parametrize(
-    "arguments", [[], ["fly"], ["promote"], ["replay", "--start", "2024-01-01"]]
+    "arguments",
+    [
+        [],
+        ["fly"],
+        ["promote"],
+        ["replay", "--start", "2024-01-01"],
+        ["replay", "--end", "2024-01-01"],
+    ],
 )
 def test_wrong_usage_exits_with_code_2(arguments: list[str]) -> None:
     with pytest.raises(SystemExit) as stop:
@@ -48,6 +56,32 @@ def test_text_a_library_prints_never_mixes_with_the_answer(
     captured = capsys.readouterr()
     assert json.loads(captured.out) == {"command": "status"}
     assert "View run" in captured.err
+
+
+@pytest.mark.parametrize(("flags", "explained"), [([], False), (["--verbose"], True)])
+def test_an_error_is_one_line_unless_details_are_asked_for(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+    flags: list[str],
+    explained: bool,
+) -> None:
+    def broken(app: cli.App) -> cli.Answer:
+        logging.getLogger("chiller_forecast.jobs").info("started")
+        raise RuntimeError("the meter is gone")
+
+    monkeypatch.setitem(cli.COMMANDS, "status", broken)
+    assert cli.main([*flags, "status"]) == 1
+    answer = json.loads(capsys.readouterr().out)
+    assert answer == {"status": "failed", "error": "RuntimeError: the meter is gone"}
+    assert "started" in caplog.messages
+    assert any(record.exc_info for record in caplog.records) == explained
+
+
+def test_a_backtest_covers_six_windows_unless_told_otherwise() -> None:
+    parser = cli.build_parser()
+    assert parser.parse_args(["backtest", "export.xlsx"]).windows == 6
+    assert parser.parse_args(["backtest", "export.xlsx", "--windows", "2"]).windows == 2
 
 
 def test_dates_are_parsed_and_checked() -> None:

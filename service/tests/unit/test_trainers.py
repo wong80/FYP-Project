@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -58,6 +59,17 @@ def test_the_training_budget_is_a_fixed_plan(history: pd.DataFrame, tmp_path: Pa
     assert text.count("Tree=") == CONFIG.lightgbm.num_iterations
 
 
+@pytest.mark.proves("T7")
+def test_the_settings_that_make_training_repeatable_are_stored_in_the_model(
+    history: pd.DataFrame, tmp_path: Path
+) -> None:
+    save_bundle(fitted(history), "lightgbm", tmp_path / "bundle")
+    text = (tmp_path / "bundle" / "delay-0" / "model.txt").read_text(encoding="utf-8")
+    stored = dict(re.findall(r"^\[(\w+): (.*)\]$", text, flags=re.MULTILINE))
+    assert (stored["deterministic"], stored["force_row_wise"]) == ("1", "1")
+    assert (stored["seed"], stored["num_threads"]) == ("42", "1")
+
+
 def test_a_model_learns_more_than_the_average(history: pd.DataFrame) -> None:
     rows = observed(build_features(history)).iloc[-336:]
     error = np.abs(rows["activePowerT"] - fitted(history).predict(rows, 0)).mean()
@@ -109,6 +121,15 @@ def test_a_damaged_model_is_refused_with_a_reason(
         load_bundle(path)
 
 
+def test_a_model_is_only_saved_as_what_it_is(tmp_path: Path) -> None:
+    class Constant:
+        def predict(self, features: pd.DataFrame) -> np.ndarray:
+            return np.zeros(len(features))
+
+    with pytest.raises(TypeError, match="Constant"):
+        save_bundle(Bundle({0: Constant()}), "lightgbm", tmp_path / "bundle")
+
+
 def test_an_unknown_trainer_is_refused() -> None:
     with pytest.raises(UnusableModelError, match="magic"):
         model_kind("magic")
@@ -116,12 +137,18 @@ def test_an_unknown_trainer_is_refused() -> None:
 
 @pytest.mark.proves("ADR-0003")
 def test_mljar_without_its_optional_package_explains_how_to_get_it(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, history: pd.DataFrame, tmp_path: Path
 ) -> None:
     monkeypatch.setitem(__import__("sys").modules, "supervised", None)
     config = CONFIG.model_copy(update={"trainer": "mljar"})
     with pytest.raises(UnusableModelError, match="mljar extra"):
         model_kind("mljar").trainer(config)
+    save_bundle(fitted(history), "lightgbm", tmp_path / "bundle")
+    manifest = tmp_path / "bundle" / "manifest.json"
+    text = manifest.read_text(encoding="utf-8").replace('"lightgbm"', '"mljar"')
+    manifest.write_text(text, encoding="utf-8")
+    with pytest.raises(UnusableModelError, match=r"^MLJAR models need the mljar extra"):
+        load_bundle(tmp_path / "bundle")
 
 
 @pytest.mark.slow

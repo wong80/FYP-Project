@@ -95,6 +95,28 @@ def test_an_unknown_version_is_an_error(registry: Registry, bundle: Bundle, numb
     assert registry.champion() is None
 
 
+def test_only_a_known_version_can_be_proposed(registry: Registry, bundle: Bundle) -> None:
+    registry.register(bundle, RECORD)
+    with pytest.raises(UnknownVersionError, match="no version 7"):
+        registry.propose("7")
+    assert registry.challenger() is None
+
+
+def test_every_training_run_lands_in_the_same_experiment(
+    registry: Registry, bundle: Bundle
+) -> None:
+    versions = [registry.register(bundle, RECORD) for _ in range(2)]
+    runs = [registry.client.get_run(version.run_id) for version in versions]
+    [experiment] = {run.info.experiment_id for run in runs}
+    assert registry.client.get_experiment(experiment).name == "chiller-forecast"
+
+
+def test_a_missing_document_is_named(registry: Registry, bundle: Bundle) -> None:
+    version = registry.register(bundle, RECORD)
+    with pytest.raises(UnusableModelError, match=r"version 1 has no stored notes\.txt"):
+        registry.document(version, "notes.txt")
+
+
 def test_a_model_of_an_older_release_is_recognised(registry: Registry, bundle: Bundle) -> None:
     usable = registry.register(bundle, RECORD)
     client = registry.client

@@ -1,6 +1,7 @@
 import json
 import shutil
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ from chiller_forecast.adapters.registry import Registry, RegistryUnavailableErro
 from chiller_forecast.config import Guardrails
 from chiller_forecast.domain.clock import HOUR, WEEK
 from chiller_forecast.domain.columns import TARGET
+from chiller_forecast.domain.training import Bundle, Regressor
 from chiller_forecast.jobs.promote import promote
 from chiller_forecast.jobs.replay import replay
 from chiller_forecast.jobs.reproduce import reproduce
@@ -420,16 +422,59 @@ def test_changed_data_is_noticed_when_rebuilding(
     assert result.problem == "the stored readings differ from the ones the model was trained on"
 
 
+@pytest.mark.proves("T7")
+def test_other_training_settings_are_noticed_when_rebuilding(
+    filled: Database, registry: Registry, guardrails: Guardrails, tmp_path: Path
+) -> None:
+    trained(filled, registry, guardrails)
+    [stored] = (tmp_path / "artifacts").rglob("guardrails.yaml")
+    text = stored.read_text(encoding="utf-8")
+    stored.write_text(text.replace("num_leaves: 31", "num_leaves: 7"), encoding="utf-8")
+    result = reproduce(filled, registry, "1")
+    assert not result.reproduced
+    assert result.largest_difference_kw is not None
+    assert result.largest_difference_kw > 1
+    assert result.problem is not None
+    assert "lightgbm" in result.problem
+
+
+@dataclass(frozen=True)
+class Shifted:
+    model: Regressor
+    kilowatts: float
+
+    def predict(self, features: pd.DataFrame) -> np.ndarray:
+        return self.model.predict(features) + self.kilowatts
+
+
+@pytest.mark.parametrize(("kilowatts", "reproduced"), [(5e-7, True), (2e-6, False)])
+def test_only_rounding_differences_are_forgiven(
+    filled: Database,
+    registry: Registry,
+    guardrails: Guardrails,
+    monkeypatch: pytest.MonkeyPatch,
+    kilowatts: float,
+    reproduced: bool,
+) -> None:
+    trained(filled, registry, guardrails)
+    original = registry.load(registry.version("1"))
+    shifted = {delay: Shifted(model, kilowatts) for delay, model in original.models.items()}
+    monkeypatch.setattr(registry, "load", lambda version: Bundle(shifted))
+    result = reproduce(filled, registry, "1")
+    assert result.largest_difference_kw == pytest.approx(kilowatts, rel=1e-3)
+    assert result.reproduced == reproduced
+
+
 def test_status_shows_what_an_operator_needs(
     filled: Database, registry: Registry, guardrails: Guardrails, history: pd.DataFrame
 ) -> None:
     trained(filled, registry, guardrails)
-    now = history.index[HOURS + 1]
+    now = history.index[HOURS + 1] + pd.Timedelta(minutes=20)
     score(filled, registry, guardrails, now=now)
     report = status(filled, registry, guardrails, now=now)
     assert json.loads(json.dumps(report)) == report
     [source] = report["sources"]
-    assert (source["source"], source["hours"], source["age_hours"]) == (SOURCE, HOURS, 2.0)
+    assert (source["source"], source["hours"], source["age_hours"]) == (SOURCE, HOURS, 2.3)
     assert report["champion"] == {"version": "1", "problem": None}
     assert report["challenger"] is None
     assert report["latest_forecast"]["role"] == "champion"

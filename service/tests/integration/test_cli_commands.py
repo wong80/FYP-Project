@@ -173,6 +173,7 @@ def test_an_sd_card_fills_the_gap_an_outage_left(
         ({"DATABASE_URL": "postgresql://127.0.0.1:9/x"}, ["migrate"], "OperationalError"),
         ({"GUARDRAILS_PATH": "missing.yaml"}, ["train"], "missing.yaml"),
         ({}, ["ingest-excel", "missing.xlsx"], "missing.xlsx"),
+        ({}, ["ingest-excel", "missing.xlsx", "--source", "typo"], "typo"),
         ({}, ["promote", "7"], "no version 7"),
     ],
 )
