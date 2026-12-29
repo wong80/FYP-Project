@@ -1,4 +1,5 @@
 import re
+import subprocess
 from collections.abc import Collection
 from fnmatch import fnmatch
 from pathlib import Path
@@ -25,6 +26,13 @@ def oversized(
         if size > limit and not any(fnmatch(path.as_posix(), pattern) for pattern in allowed):
             found.append(Finding(path, 1, f"{size} bytes is over the {limit} byte limit"))
     return found
+
+
+def is_ignored(root: Path, path: str) -> bool:
+    answer = subprocess.run(
+        ["git", "check-ignore", "--quiet", "--", path], cwd=root, capture_output=True, check=False
+    )
+    return answer.returncode == 0
 
 
 def read_text(path: Path) -> str | None:
