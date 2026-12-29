@@ -7,6 +7,7 @@ from tools.dependabot.plan import FixError
 from tools.tests.dependabot.fake_github import (
     ALERTS_TOKEN,
     REPOSITORY,
+    RETIRED,
     ROOT,
     WORKFLOW_TOKEN,
     Answer,
@@ -64,7 +65,7 @@ def test_a_token_is_only_sent_over_an_encrypted_connection(address: str) -> None
 
 
 def test_an_expired_or_revoked_token_is_named_as_such(server: FakeGitHub) -> None:
-    message = explain(failure(server, "retired-token"), REPOSITORY, "https://github.com", own=True)
+    message = explain(failure(server, RETIRED), REPOSITORY, "https://github.com", own=True)
     assert "DEPENDABOT_ALERTS_TOKEN" in message
     assert "expired or was revoked" in message
     assert "replace" in message
@@ -72,7 +73,7 @@ def test_an_expired_or_revoked_token_is_named_as_such(server: FakeGitHub) -> Non
     assert "personal-access-tokens/new?" in message
     assert "vulnerability_alerts=read" in message
     assert "target_name=octo" in message
-    assert "retired-token" not in message
+    assert RETIRED not in message
 
 
 def test_a_token_without_the_permission_is_told_which_one_is_missing(server: FakeGitHub) -> None:
@@ -86,7 +87,7 @@ def test_a_token_without_the_permission_is_told_which_one_is_missing(server: Fak
 
 
 def test_without_an_own_token_the_owner_is_asked_to_add_one(server: FakeGitHub) -> None:
-    for token in (WORKFLOW_TOKEN, "retired-token"):
+    for token in (WORKFLOW_TOKEN, RETIRED):
         error = failure(server, token)
         message = explain(error, REPOSITORY, "https://github.com", own=False)
         assert "no DEPENDABOT_ALERTS_TOKEN secret" in message

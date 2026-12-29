@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from tools.tests.dependabot.fake_github import FakeGitHub
+from tools.tests.dependabot.harness import Automation
 from tools.tests.dependabot.sandbox import Sandbox
 
 
@@ -26,3 +27,8 @@ def git_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def sandbox(git_defaults: None, tmp_path: Path) -> Sandbox:
     return Sandbox(tmp_path)
+
+
+@pytest.fixture
+def automation(sandbox: Sandbox, server: FakeGitHub) -> Automation:
+    return Automation(sandbox, server)

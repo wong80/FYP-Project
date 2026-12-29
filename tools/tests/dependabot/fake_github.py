@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 
 REPOSITORY = "octo/demo"
 ROOT = f"/repos/{REPOSITORY}"
-ALERTS_TOKEN, WORKFLOW_TOKEN = "alerts-token", "workflow-token"
+ALERTS_TOKEN, WORKFLOW_TOKEN, RETIRED = "alerts-token", "workflow-token", "retired-token"
 
 
 @dataclass(frozen=True)
