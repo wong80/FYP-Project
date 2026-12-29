@@ -21,11 +21,11 @@ def test_the_default_branch_and_the_fix_branches_come_from_the_remote(
 ) -> None:
     sandbox = Sandbox(tmp_path, "trunk")
     commit = sandbox.publish({"a.txt": "1"})
-    sandbox.publish({"a.txt": "2"}, "dependabot/pip/requests")
+    fixed = sandbox.publish({"a.txt": "2"}, "dependabot/pip/requests")
     sandbox.publish({"a.txt": "3"}, "feature")
     state = Repository(sandbox.check_out(), run).remote_state()
     assert (state.default_branch, state.commit) == ("trunk", commit)
-    assert state.branches == {"dependabot/pip/requests"}
+    assert state.branches == {"dependabot/pip/requests": fixed}
 
 
 def test_a_remote_without_a_default_branch_is_an_error(sandbox: Sandbox) -> None:
@@ -108,14 +108,14 @@ def test_the_checkout_of_the_user_is_never_touched(sandbox: Sandbox) -> None:
     Sandbox.git(clone, "checkout", "--quiet", "-b", "work")
     (clone / "notes.txt").write_text("unsaved")
     (clone / "draft.txt").write_text("draft")
-    before = (Sandbox.git(clone, "status", "--porcelain", "--branch"), Sandbox.git(clone, "stash"))
-    Sandbox.git(clone, "stash", "pop")
+    before = Sandbox.git(clone, "status", "--porcelain", "--branch")
     repository = Repository(clone, run)
     fix(repository, base, "requirements.txt", "requests==1.1\n")
     with pytest.raises(FixError), repository.workspace(base) as workspace:
         workspace.commit(["requirements.txt"], "Nothing")
-    assert Sandbox.git(clone, "status", "--porcelain", "--branch") == before[0]
+    assert Sandbox.git(clone, "status", "--porcelain", "--branch") == before
     assert (clone / "requirements.txt").read_text() == "requests==1.0\n"
+    assert (clone / "notes.txt").read_text() == "unsaved"
     assert len(Sandbox.git(clone, "worktree", "list").splitlines()) == 1
 
 
