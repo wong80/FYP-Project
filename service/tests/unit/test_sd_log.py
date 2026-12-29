@@ -33,6 +33,27 @@ def test_a_row_cut_off_by_a_power_loss_does_not_spoil_the_rest(tmp_path: Path) -
     assert samples.notna().all(axis=1).tolist() == [True, False, False]
 
 
+@pytest.mark.parametrize("damaged", ['"\ufffd\x01', '1798696980,"\ufffd', '"' + "\ufffd" * 200_000])
+def test_a_damaged_row_with_a_quote_does_not_hide_the_rows_after_it(
+    tmp_path: Path, damaged: str
+) -> None:
+    header, *rows = (SAMPLES / "sd-log.csv").read_text(encoding="utf-8").splitlines()
+    path = tmp_path / "readings.csv"
+    path.write_text("\n".join([header, damaged, *rows]), encoding="utf-8")
+    complete = read_sd_log(path).dropna()
+    assert list(complete.index) == [pd.Timestamp("2026-12-31 14:00")]
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+def test_a_row_that_was_dated_by_hand_is_read(tmp_path: Path, encoding: str) -> None:
+    header, *_, undated = (SAMPLES / "sd-log.csv").read_text(encoding="utf-8").splitlines()
+    path = tmp_path / "readings.csv"
+    path.write_text(f"{header}\n1798696920{undated}\n", encoding=encoding)
+    samples = read_sd_log(path)
+    assert list(samples.index) == [pd.Timestamp("2026-12-31 14:02")]
+    assert samples["activePowerA"].iloc[0] == 8907.1
+
+
 def test_a_file_that_is_not_a_reading_log_is_refused(tmp_path: Path) -> None:
     path = tmp_path / "notes.csv"
     path.write_text("a,b\n1,2\n", encoding="utf-8")
