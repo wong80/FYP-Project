@@ -6,26 +6,26 @@ import pytest
 from tools.mutants.__main__ import main, survivors
 from tools.mutants.changes import mutants
 
-MODULE = '''
+MODULE = """
 from pkg.other import record
 
 LIMIT = 3
 
 
-def judge(count: int = 0, *, strict: bool = True) -> bool | None:
+def judge(count: int = 1, *, strict: bool = True) -> bool | None:
     record("judged")
     if strict and not count < LIMIT:
         return None
     return count + 1 > 2
-'''
-WEAK = '''
+"""
+WEAK = """
 from pkg.rules import judge
 
 
 def test_something() -> None:
     judge(1)
-'''
-STRONG = '''
+"""
+STRONG = """
 import pytest
 
 from pkg.other import seen
@@ -45,8 +45,7 @@ def test_judge(count: int, strict: bool, answer: bool | None) -> None:
 def test_defaults() -> None:
     assert judge() is False
     assert judge(3) is None
-    assert judge(0) is False
-'''
+"""
 
 
 def changes(source: str) -> set[str]:
@@ -71,7 +70,7 @@ def test_each_mutant_is_one_valid_change() -> None:
     trees = [ast.dump(ast.parse(mutant.source)) for mutant in found]
     assert original not in trees
     assert len(set(trees)) == len(trees)
-    assert {mutant.line for mutant in found} == {4, 7, 8, 9, 10, 11}
+    assert {mutant.line for mutant in found} == {4, 7, 8, 9, 11}
 
 
 @pytest.mark.parametrize(

@@ -71,6 +71,10 @@ cmd = "python -m tools.policy"
 help = "Fast, hermetic tests; extra arguments go to pytest"
 cmd = "pytest -n auto"
 
+[tool.poe.tasks.mutants]
+help = "Make deliberate mistakes in a module and list those that the given tests miss"
+cmd = "python -m tools.mutants"
+
 [tool.pytest.ini_options]
 testpaths = ["firmware/tests", "service/tests", "tools/tests"]
 pythonpath = [".", "service/src"]
