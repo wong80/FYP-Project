@@ -12,7 +12,7 @@ namespace telemetry {
 inline constexpr std::size_t maxPhases = 3;
 
 struct Measurement {
-  std::uint32_t decivolts;
+  std::uint16_t decivolts;
   std::uint32_t milliamps;
   std::uint32_t deciwatts;
 };

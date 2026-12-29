@@ -16,6 +16,7 @@
 #include "telemetry/network_supervisor.h"
 #include "telemetry/notice.h"
 #include "telemetry/ports.h"
+#include "telemetry/queued_reading.h"
 #include "telemetry/reading_format.h"
 #include "telemetry/timekeeper.h"
 
@@ -72,7 +73,7 @@ class Recorder {
   CardLog card_;
   std::optional<FirebaseUplink> uplink_;
   MinuteSchedule schedule_;
-  BoundedQueue<Reading, 1440> waiting_;
+  BoundedQueue<QueuedReading, 1440> waiting_;
   BoundedQueue<Event, 32> events_;
   Notices notices_;
   Phases latest_{};

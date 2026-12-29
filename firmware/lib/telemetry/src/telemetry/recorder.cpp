@@ -84,7 +84,7 @@ void Recorder::recordReading(const Moment& moment) {
   const bool logged = card_.append(readingsFile, row);
   if (!logged) ++readingsMissing_;
   noteCard(logged);
-  if (moment.epoch && uplink_ && !waiting_.push({*moment.epoch, latest_})) {
+  if (moment.epoch && uplink_ && !waiting_.push(QueuedReading({*moment.epoch, latest_}))) {
     if (readingsDropped_++ == 0) note("queue_full", "");
   }
   shown_.reset();
@@ -94,7 +94,7 @@ void Recorder::uploadNextReading(const Moment& moment, Uptime now) {
   const bool isEarlyInTheMinute = moment.epoch && *moment.epoch % 60 < secondsForUploads;
   const bool canUpload = uplink_ && network_.current() && !waiting_.empty();
   if (!canUpload || !isEarlyInTheMinute || now < nextUpload_) return;
-  settleUpload(uplink_->advance(waiting_.front(), now), now);
+  settleUpload(uplink_->advance(waiting_.front().reading(), now), now);
 }
 
 void Recorder::settleUpload(UploadStep step, Uptime now) {
