@@ -67,6 +67,10 @@ cmd = "mypy"
 help = "Repository rules: no comments in code, documentation matches the code, guardrails have proofs"
 cmd = "python -m tools.policy"
 
+[tool.poe.tasks.dependabot]
+help = "Show the pull requests that would fix the open Dependabot alerts"
+cmd = "python -m tools.dependabot --dry-run"
+
 [tool.poe.tasks.test]
 help = "Fast, hermetic tests; extra arguments go to pytest"
 cmd = "pytest -n auto"
