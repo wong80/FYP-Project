@@ -7,7 +7,7 @@ from firmware.tests.device import INCLUDE, Board, BoardBuilder
 
 NEW_YEARS_EVE = 1_798_696_770
 RTC_SET = f"rtc {NEW_YEARS_EVE + 8 * 3600} 0"
-METER_1 = "meter 33 32 240.1 412.345 89120.4"
+METER_1 = "meter 33 32 240.1 41.235 8912.0"
 METER_2 = "meter 26 25 239.8 401.2 86400.1"
 METER_3 = "meter 13 12 241.0 398.75 85100.9"
 FILLED_IN = {

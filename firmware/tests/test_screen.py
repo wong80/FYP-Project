@@ -21,8 +21,8 @@ def test_one_phase_shows_voltage_current_and_power(simulator: Simulator) -> None
     report = simulator.run("device single_phase\nwifi eduroam down\nadvance 2m")
     assert report.pages[-1] == [
         "240.1V",
-        "412.345A",
-        "89120.4W",
+        "41.235A",
+        "8912.0W",
         "14:01 private",
         "SD ok queue 0",
     ]

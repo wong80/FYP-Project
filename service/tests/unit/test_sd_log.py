@@ -19,7 +19,7 @@ SAMPLES = Path(__file__).resolve().parents[3] / "contracts" / "samples"
 def test_both_log_formats_are_read(name: str, times: list[str]) -> None:
     samples = read_sd_log(SAMPLES / name)
     assert list(samples.index) == [pd.Timestamp(time) for time in times]
-    assert samples["activePowerA"].iloc[0] == 89120.4
+    assert samples["activePowerA"].iloc[0] == 8912.0
     assert samples.notna().all(axis=1).tolist() == [True, False]
 
 

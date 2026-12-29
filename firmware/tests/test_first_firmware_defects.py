@@ -65,7 +65,7 @@ def test_each_card_column_holds_what_its_name_says(simulator: Simulator, device:
     row = {name.lower(): value for name, value in rows_of("\n".join(lines[header:]))[-1].items()}
     volts = next(value for name, value in row.items() if name.startswith("voltage"))
     amps = next(value for name, value in row.items() if name.startswith("current"))
-    assert (float(volts), float(amps)) == pytest.approx((240.1, 412.345), abs=0.01)
+    assert (float(volts), float(amps)) == pytest.approx((240.1, 41.235), abs=0.01)
 
 
 @pytest.mark.parametrize("device", ["three_phase", "single_phase"])

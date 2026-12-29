@@ -2,25 +2,25 @@
   "1798696800": {
     "timestamp": "2026-12-31T14:00:00+08:00",
     "voltage1": 240.1,
-    "current1": 412.345,
-    "power1": 89120.4,
+    "current1": 41.235,
+    "power1": 8912.0,
     "voltage2": 239.8,
-    "current2": 431.02,
-    "power2": 93011.0,
+    "current2": 43.102,
+    "power2": 9301.1,
     "voltage3": 241.0,
-    "current3": 405.5,
-    "power3": 87950.2
+    "current3": 40.55,
+    "power3": 8795.0
   },
   "1798696860": {
     "timestamp": "2026-12-31T14:01:00+08:00",
     "voltage1": 240.3,
-    "current1": 411.9,
-    "power1": 89050.1,
+    "current1": 41.19,
+    "power1": 8905.0,
     "voltage2": 239.9,
-    "current2": 430.7,
-    "power2": 92980.7,
+    "current2": 43.07,
+    "power2": 9298.1,
     "voltage3": 241.2,
-    "current3": 405.1,
-    "power3": 87910.0
+    "current3": 40.51,
+    "power3": 8791.0
   }
 }

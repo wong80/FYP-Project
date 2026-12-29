@@ -25,7 +25,7 @@ def sd_card(boards: BoardBuilder) -> Board:
 
 
 def test_meter_check_keeps_the_usb_console_and_tries_every_wiring(meters: Board) -> None:
-    log = meters.run("meter 33 32 240.1 412.345 89120.4", seconds=1)
+    log = meters.run("meter 33 32 240.1 41.235 8912.0", seconds=1)
     assert log.about("uart0 begin") == ["uart0 begin 115200 rx=-1 tx=-1"]
     assert log.about("uart1 begin")[:4] == [
         "uart1 begin 9600 rx=33 tx=32",

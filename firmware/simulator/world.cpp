@@ -152,9 +152,9 @@ const std::map<std::string, Command>& commands() {
 }
 
 World::World(std::vector<Step> steps, std::filesystem::path folder, std::ostream& out)
-    : meters{{{{240.1F, 412.345F, 89120.4F}},
-              {{239.8F, 431.02F, 93011.0F}},
-              {{241.0F, 405.5F, 87950.2F}}}},
+    : meters{{{{240.1F, 41.235F, 8912.0F}},
+              {{239.8F, 43.102F, 9301.1F}},
+              {{241.0F, 40.55F, 8795.0F}}}},
       cardFolder(std::move(folder)),
       steps_(std::move(steps)),
       out_(out),
