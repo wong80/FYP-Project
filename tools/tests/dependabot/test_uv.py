@@ -37,18 +37,14 @@ WORKSPACE = Tree(
         ),
     }
 )
-UPGRADE = (
-    "uv",
-    "lock",
+EXEMPT = (
     "--no-build",
     "--no-binary-package",
     "fyp",
     "--no-binary-package",
     "forecast",
-    "--no-binary-package",
-    "sdist-only",
-    "--upgrade-package",
 )
+UPGRADE = ("uv", "lock", *EXEMPT, "--no-binary-package", "sdist-only", "--upgrade-package")
 
 
 def test_a_direct_dependency_is_raised_in_the_member_that_declares_it() -> None:
@@ -104,11 +100,12 @@ def test_a_locked_version_outside_the_vulnerable_range_is_left_alone() -> None:
     assert skipped(plan(target(late), WORKSPACE)).fixed
 
 
-def test_every_locked_copy_counts() -> None:
+def test_a_newer_copy_for_another_python_is_not_lowered_with_the_old_one() -> None:
     copies = lock(ROOT, package("numpy", "2.0.0"), package("numpy", "1.26.0"))
     numpy = alert("numpy", "1.26.4", manifest="uv.lock", vulnerable="< 1.26.4")
     outcome = planned(plan(target(numpy), Tree({"uv.lock": copies})))
     assert outcome.before == "1.26.0"
+    assert outcome.commands[0].argv[-1] == "numpy>=1.26.4"
 
 
 def test_a_package_that_is_not_locked_is_skipped() -> None:
@@ -124,7 +121,7 @@ def test_a_minimum_reported_in_a_pyproject_is_raised_even_when_the_lock_is_fine(
     outcome = planned(plan(declared, tree))
     assert set(outcome.edits) == {"service/pyproject.toml"}
     assert outcome.before == "2.28"
-    assert outcome.commands[0].argv[-1] == "requests>=2.32.4"
+    assert outcome.commands[0].argv == ("uv", "lock", *EXEMPT)
 
 
 def test_projects_outside_the_repository_are_not_touched() -> None:
