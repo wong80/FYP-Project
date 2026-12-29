@@ -25,6 +25,17 @@ def test_windows_step_back_in_time_without_overlap(
         assert result.rows == 336
 
 
+def test_a_backtest_ignores_the_readings_that_training_would_never_see(
+    history: pd.DataFrame, guardrails: Guardrails
+) -> None:
+    broken = history.copy()
+    broken.loc[history.index[2000:2400:50], "voltageA"] = 20.0
+    without = history.drop(history.index[2000:2400:50])
+    [seen] = backtest(broken, guardrails, windows=1, delays=[0])
+    assert [seen] == backtest(without, guardrails, windows=1, delays=[0])
+    assert [seen] != backtest(history, guardrails, windows=1, delays=[0])
+
+
 def test_the_same_question_gets_the_same_answer(
     history: pd.DataFrame, guardrails: Guardrails
 ) -> None:
