@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ESP32 reading",
+  "description": "One reading in Firebase at /UsersData/<uid>/readings/<key>. The key is the reading time in whole UTC epoch seconds. A phase whose meter did not answer is left out.",
+  "type": "object",
+  "required": [
+    "timestamp"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "timestamp": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\+08:00$",
+      "description": "Reading time in Malaysia, the same instant as the key"
+    },
+    "voltage1": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Phase 1 RMS voltage in V"
+    },
+    "current1": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Phase 1 RMS current in A"
+    },
+    "power1": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Phase 1 real power in W"
+    },
+    "voltage2": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Phase 2 RMS voltage in V"
+    },
+    "current2": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Phase 2 RMS current in A"
+    },
+    "power2": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Phase 2 real power in W"
+    },
+    "voltage3": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Phase 3 RMS voltage in V"
+    },
+    "current3": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Phase 3 RMS current in A"
+    },
+    "power3": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Phase 3 real power in W"
+    }
+  },
+  "dependentRequired": {
+    "voltage1": [
+      "current1",
+      "power1"
+    ],
+    "voltage2": [
+      "current2",
+      "power2"
+    ],
+    "voltage3": [
+      "current3",
+      "power3"
+    ],
+    "current1": [
+      "voltage1",
+      "power1"
+    ],
+    "current2": [
+      "voltage2",
+      "power2"
+    ],
+    "current3": [
+      "voltage3",
+      "power3"
+    ],
+    "power1": [
+      "voltage1",
+      "current1"
+    ],
+    "power2": [
+      "voltage2",
+      "current2"
+    ],
+    "power3": [
+      "voltage3",
+      "current3"
+    ]
+  }
+}
