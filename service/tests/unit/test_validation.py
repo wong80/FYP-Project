@@ -1,0 +1,299 @@
+import numpy as np
+import pandas as pd
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from chiller_forecast.config import Guardrails, ValidationConfig
+from chiller_forecast.domain.columns import ENERGY, INDEX, TARGET
+from chiller_forecast.domain.validation import (
+    BatchRejected,
+    History,
+    Verdict,
+    completeness,
+    find_gaps,
+    validate,
+)
+from service.tests.support import make_readings, with_power
+
+CONFIG = Guardrails.load().validation
+NOW = pd.Timestamp("2030-01-01")
+HOUR = pd.Timedelta(hours=1)
+
+
+def check(
+    batch: pd.DataFrame,
+    *,
+    before: pd.DataFrame | None = None,
+    rejected: pd.DataFrame | None = None,
+    now: pd.Timestamp = NOW,
+    config: ValidationConfig = CONFIG,
+) -> Verdict:
+    history = History.of(accepted=before, rejected=rejected)
+    return validate(batch, history=history, now=now, config=config)
+
+
+def reasons(verdict: Verdict) -> dict[pd.Timestamp, set[str]]:
+    return {at: set(text.split(";")) for at, text in verdict.quarantine["reason"].items()}
+
+
+def hour_by_hour(frame: pd.DataFrame, split: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+    accepted, rejected = frame.iloc[:split], frame.iloc[:0]
+    for position in range(split, len(frame)):
+        verdict = check(frame.iloc[[position]], before=accepted, rejected=rejected)
+        accepted = pd.concat([accepted, verdict.clean])
+        rejected = pd.concat([rejected, verdict.quarantine.drop(columns="reason")])
+    return accepted.iloc[split:], rejected
+
+
+def test_good_readings_pass(readings: pd.DataFrame) -> None:
+    verdict = check(readings)
+    pd.testing.assert_frame_equal(verdict.clean, readings)
+    assert verdict.quarantine.empty
+    assert verdict.gaps.empty
+
+
+@pytest.mark.proves("D1")
+def test_a_batch_with_a_missing_column_is_rejected(readings: pd.DataFrame) -> None:
+    with pytest.raises(BatchRejected, match="voltageB"):
+        check(readings.drop(columns=["voltageB"]))
+
+
+@pytest.mark.proves("D1")
+def test_a_batch_with_text_in_a_number_column_is_rejected(readings: pd.DataFrame) -> None:
+    broken = readings.astype(object)
+    broken.iloc[3, broken.columns.get_loc("currentB")] = "n/a"
+    with pytest.raises(BatchRejected, match="currentB"):
+        check(broken)
+
+
+@pytest.mark.proves("D1")
+def test_a_batch_without_local_naive_timestamps_is_rejected(readings: pd.DataFrame) -> None:
+    with pytest.raises(BatchRejected, match="time zone"):
+        check(readings.tz_localize("UTC"))
+    with pytest.raises(BatchRejected, match="timestamps"):
+        check(readings.reset_index(drop=True))
+
+
+@pytest.mark.proves("D1")
+def test_unknown_columns_are_dropped_and_order_restored(readings: pd.DataFrame) -> None:
+    shuffled = readings.assign(extra=1.0).iloc[::-1]
+    pd.testing.assert_frame_equal(check(shuffled).clean, readings)
+
+
+def test_an_empty_batch_is_fine(readings: pd.DataFrame) -> None:
+    verdict = check(readings.iloc[:0], before=readings)
+    assert verdict.clean.empty
+    assert verdict.quarantine.empty
+
+
+@pytest.mark.proves("D2")
+def test_future_and_unaligned_timestamps_are_quarantined(readings: pd.DataFrame) -> None:
+    now = pd.Timestamp("2024-03-10 12:00")
+    unaligned = readings.index[5] + pd.Timedelta(minutes=17)
+    frame = readings.set_axis(readings.index.where(readings.index != readings.index[5], unaligned))
+    found = reasons(check(frame.rename_axis(INDEX), now=now))
+    assert found[unaligned] == {"not_hour_aligned"}
+    late = [at for at, why in found.items() if "future_timestamp" in why]
+    assert min(late) == now + HOUR
+    assert len(late) == (frame.index > now).sum()
+
+
+@pytest.mark.proves("D2")
+def test_a_clock_that_fell_back_to_its_factory_date_is_caught(readings: pd.DataFrame) -> None:
+    factory = pd.Timestamp("2000-01-01")
+    frame = readings.rename(index={readings.index[0]: factory}).rename_axis(INDEX)
+    assert reasons(check(frame))[factory] == {"implausibly_old_timestamp"}
+
+
+@pytest.mark.proves("D2")
+def test_repeated_rows_collapse_and_contradicting_rows_are_quarantined(
+    readings: pd.DataFrame,
+) -> None:
+    same = readings.iloc[[10]]
+    different = readings.iloc[[20]].assign(voltageA=lambda frame: frame.voltageA + 1)
+    verdict = check(pd.concat([readings, same, different]))
+    assert readings.index[10] in verdict.clean.index
+    assert readings.index[20] not in verdict.clean.index
+    contradiction = verdict.quarantine.loc[[readings.index[20]]]
+    assert list(contradiction["reason"]) == ["conflicting_duplicate"] * 2
+
+
+@pytest.mark.parametrize(
+    ("column", "value", "reason"),
+    [
+        ("voltageA", 150.0, "phase_voltage_out_of_range"),
+        ("voltageA", 199.9, "phase_voltage_out_of_range"),
+        ("voltageL12", 600.0, "line_voltage_out_of_range"),
+        ("currentB", -1.0, "current_out_of_range"),
+        ("currentC", 5000.0, "current_out_of_range"),
+        ("voltageC", np.nan, "missing_value"),
+        ("activePowerB", np.nan, "missing_value"),
+    ],
+)
+@pytest.mark.proves("D3")
+def test_values_outside_physical_limits_are_quarantined(
+    readings: pd.DataFrame, column: str, value: float, reason: str
+) -> None:
+    at = readings.index[30]
+    readings.loc[at, column] = value
+    assert reason in reasons(check(readings))[at]
+
+
+@pytest.mark.proves("D3")
+def test_total_power_has_limits_and_the_limits_themselves_pass(readings: pd.DataFrame) -> None:
+    high, limit = readings.index[30], readings.index[60]
+    frame = with_power(with_power(readings, pd.Index([high]), 1000.3), pd.Index([limit]), 1000.0)
+    found = reasons(check(frame))
+    assert "power_out_of_range" in found[high]
+    assert limit not in found
+
+
+def test_columns_a_source_does_not_measure_may_be_empty(readings: pd.DataFrame) -> None:
+    unmeasured = [ENERGY, "voltageL12", "voltageL23", "voltageL31"]
+    readings[unmeasured] = np.nan
+    assert len(check(readings).clean) == len(readings)
+
+
+@pytest.mark.proves("D4")
+def test_total_must_equal_the_sum_of_phases(readings: pd.DataFrame) -> None:
+    wrong, tolerated = readings.index[40], readings.index[41]
+    readings.loc[wrong, TARGET] += CONFIG.phase_sum_tolerance_kw + 0.1
+    readings.loc[tolerated, TARGET] += CONFIG.phase_sum_tolerance_kw - 0.1
+    assert reasons(check(readings)) == {wrong: {"phase_sum_mismatch"}}
+
+
+@pytest.mark.proves("D5")
+@pytest.mark.parametrize("phase", ["A", "B", "C"])
+def test_real_power_cannot_exceed_apparent_power(readings: pd.DataFrame, phase: str) -> None:
+    at = readings.index[50]
+    apparent = readings.loc[at, f"activePower{phase}"] * 1000 / readings.loc[at, f"voltage{phase}"]
+    readings.loc[at, f"current{phase}"] = apparent * 0.5
+    assert reasons(check(readings)) == {at: {"power_exceeds_apparent"}}
+
+
+@pytest.mark.proves("D6")
+def test_the_energy_counter_may_not_run_backwards(readings: pd.DataFrame) -> None:
+    before, batch = readings.iloc[:100], readings.iloc[100:].copy()
+    batch.iloc[0, batch.columns.get_loc(ENERGY)] = before[ENERGY].iloc[-1] - 10
+    verdict = check(batch, before=before)
+    assert reasons(verdict) == {batch.index[0]: {"energy_counter_decreased"}}
+
+
+@pytest.mark.proves("D6")
+def test_a_replaced_energy_meter_costs_one_reading_not_all_later_ones(
+    readings: pd.DataFrame,
+) -> None:
+    swapped = readings.iloc[:120].copy()
+    swapped.iloc[100:, swapped.columns.get_loc(ENERGY)] -= 2_000_000
+    at_once = check(swapped.iloc[100:], before=swapped.iloc[:100])
+    accepted, rejected = hour_by_hour(swapped, 100)
+    assert list(at_once.quarantine.index) == [swapped.index[100]]
+    assert list(rejected.index) == [swapped.index[100]]
+    pd.testing.assert_frame_equal(accepted, at_once.clean)
+
+
+@pytest.mark.proves("D6")
+def test_energy_that_does_not_match_power_is_flagged_not_blocked(readings: pd.DataFrame) -> None:
+    readings.iloc[60:, readings.columns.get_loc(ENERGY)] += 5_000
+    verdict = check(readings)
+    assert verdict.quarantine.empty
+    flagged = verdict.flags.loc[verdict.flags["check"] == "energy_rate_mismatch", INDEX]
+    assert list(flagged) == [readings.index[60]]
+
+
+@pytest.mark.proves("D7")
+def test_a_stuck_sensor_is_quarantined_across_the_batch_border(readings: pd.DataFrame) -> None:
+    frame = with_power(readings, readings.index[98:104], 123.456)
+    verdict = check(frame.iloc[100:], before=frame.iloc[:100])
+    assert list(verdict.quarantine.index) == list(frame.index[100:104])
+    assert all(why == {"stuck_sensor"} for why in reasons(verdict).values())
+
+
+@pytest.mark.proves("D7")
+def test_five_equal_hours_are_not_stuck(readings: pd.DataFrame) -> None:
+    assert check(with_power(readings, readings.index[10:15], 123.456)).quarantine.empty
+
+
+@pytest.mark.proves("D7")
+def test_a_sensor_that_stays_stuck_stays_quarantined_hour_by_hour(readings: pd.DataFrame) -> None:
+    frame = with_power(readings, readings.index[100:130], 123.456).iloc[:140]
+    accepted, rejected = hour_by_hour(frame, 100)
+    unseen = CONFIG.stuck_run_hours - 1
+    assert list(rejected.index) == list(frame.index[100 + unseen : 130])
+    assert list(accepted.index[unseen:]) == list(frame.index[130:140])
+
+
+@pytest.mark.proves("D7")
+def test_a_chiller_that_is_switched_off_is_not_a_stuck_sensor(readings: pd.DataFrame) -> None:
+    night = readings.index[100:112]
+    verdict = check(with_power(readings, night, 0.0))
+    assert verdict.quarantine.empty
+
+
+@pytest.mark.proves("D8")
+def test_a_spike_is_flagged_for_review_and_kept(readings: pd.DataFrame) -> None:
+    at = readings.index[24 * 14 + 12]
+    config = CONFIG.model_copy(update={"spike_min_samples": 2})
+    verdict = check(with_power(readings, pd.Index([at]), 900.0), config=config)
+    assert at in verdict.clean.index
+    assert at in set(verdict.flags.loc[verdict.flags["check"] == "spike", INDEX])
+
+
+@pytest.mark.proves("D9")
+def test_gaps_are_reported_and_not_filled(readings: pd.DataFrame) -> None:
+    missing = readings.index[50:53]
+    verdict = check(readings.drop(missing))
+    assert len(verdict.clean) == len(readings) - 3
+    assert verdict.gaps.to_dict("records") == [
+        {"gap_start": missing[0], "gap_end": missing[-1], "missing_hours": 3}
+    ]
+    assert verdict.gap_hours == 3
+
+
+@pytest.mark.proves("D9")
+def test_a_gap_since_the_last_stored_reading_counts() -> None:
+    frame = make_readings(hours=48)
+    assert find_gaps(frame.iloc[:10].index, frame.iloc[15:].index)["missing_hours"].tolist() == [5]
+
+
+@pytest.mark.proves("D10")
+def test_completeness_is_the_share_of_hours_with_a_reading() -> None:
+    start = pd.Timestamp("2024-01-01")
+    index = pd.date_range(start, periods=90, freq="h")
+    assert completeness(index, start, start + 100 * HOUR) == pytest.approx(0.9)
+    assert completeness(index, start + 80 * HOUR, start + 100 * HOUR) == pytest.approx(0.5)
+    assert completeness(index, start, start) == 0.0
+
+
+def test_building_data_loses_only_physically_impossible_rows(building_data: pd.DataFrame) -> None:
+    verdict = check(building_data)
+    counts = verdict.quarantine["reason"].value_counts().to_dict()
+    assert counts == {"phase_sum_mismatch": 7, "power_exceeds_apparent": 6}
+    assert verdict.gap_hours == 16
+
+
+def test_checking_the_newest_days_alone_equals_checking_everything(
+    building_data: pd.DataFrame,
+) -> None:
+    everything = check(building_data)
+    newest = check(building_data.iloc[-72:], before=building_data.iloc[:-72])
+    pd.testing.assert_frame_equal(newest.clean, everything.clean.loc[newest.clean.index.min() :])
+
+
+@settings(max_examples=60, deadline=None)
+@given(
+    data=st.data(),
+    column=st.sampled_from(["voltageA", "currentB", "activePowerC", "activePowerT", ENERGY]),
+    value=st.one_of(st.just(float("nan")), st.floats(-1e7, 1e7), st.just(float("inf"))),
+)
+def test_every_row_ends_up_in_exactly_one_place(
+    data: st.DataObject, column: str, value: float
+) -> None:
+    frame = make_readings(hours=72)
+    at = frame.index[data.draw(st.integers(0, len(frame) - 1))]
+    frame.loc[at, column] = value
+    verdict = check(frame)
+    assert not set(verdict.clean.index) & set(verdict.quarantine.index)
+    assert set(verdict.clean.index) | set(verdict.quarantine.index) == set(frame.index)
+    assert np.isfinite(verdict.clean.to_numpy(dtype=float)).all()
