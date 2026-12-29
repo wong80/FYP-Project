@@ -4,7 +4,7 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from chiller_forecast.config import Guardrails, MissingSetting, Settings
+from chiller_forecast.config import Guardrails, MissingSettingError, Settings
 
 
 def override(tmp_path: Path, text: str) -> Path:
@@ -21,7 +21,9 @@ def test_packaged_values_load_without_any_file_or_variable() -> None:
 
 
 def test_an_override_changes_only_what_it_names(tmp_path: Path) -> None:
-    path = override(tmp_path, "gates: {min_r2: 0.9}\nsources: {esp32: {publication_delay_hours: 2}}\n")
+    path = override(
+        tmp_path, "gates: {min_r2: 0.9}\nsources: {esp32: {publication_delay_hours: 2}}\n"
+    )
     changed, packaged = Guardrails.load(path), Guardrails.load()
     assert changed.gates.min_r2 == 0.9
     assert changed.gates.max_vs_naive == packaged.gates.max_vs_naive
@@ -48,7 +50,7 @@ def test_an_empty_override_changes_nothing(tmp_path: Path) -> None:
         ("training: {trainer: magic}", "trainer"),
         ("scoring: {max_delay_hours: 30}", "max_delay_hours"),
         ("training: {max_history_days: 30}", "max_history_days"),
-        ("- a list", "mapping"),
+        ("- a list", "valid dictionary"),
     ],
 )
 def test_mistakes_are_named(tmp_path: Path, text: str, names: str) -> None:
@@ -78,7 +80,7 @@ def test_settings_come_from_the_environment() -> None:
 
 def test_firebase_needs_all_three_settings() -> None:
     environment = {"DATABASE_URL": "x", "FIREBASE_DB_URL": "https://example.firebaseio.com"}
-    with pytest.raises(MissingSetting, match="FIREBASE_UID, GOOGLE_APPLICATION_CREDENTIALS"):
+    with pytest.raises(MissingSettingError, match="FIREBASE_UID, GOOGLE_APPLICATION_CREDENTIALS"):
         Settings.from_environment(environment)
     complete = environment | {"FIREBASE_UID": "u", "GOOGLE_APPLICATION_CREDENTIALS": "key.json"}
     firebase = Settings.from_environment(complete).firebase
@@ -87,7 +89,7 @@ def test_firebase_needs_all_three_settings() -> None:
 
 
 def test_a_missing_database_url_is_explained() -> None:
-    with pytest.raises(MissingSetting, match="DATABASE_URL"):
+    with pytest.raises(MissingSettingError, match="DATABASE_URL"):
         Settings.from_environment({})
 
 

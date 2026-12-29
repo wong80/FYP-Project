@@ -88,7 +88,9 @@ def test_replaying_many_hours_equals_forecasting_them_one_at_a_time(
 ) -> None:
     held = readings.drop(readings.index[[430, 431, 440, 441, 442, 443, 444]])
     targets = readings.index[420:460]
-    together = forecast(held, targets, NewestReading(), publication_delay_hours=1, max_delay_hours=2)
+    together = forecast(
+        held, targets, NewestReading(), publication_delay_hours=1, max_delay_hours=2
+    )
     single = [
         forecast(
             held[held.index < at],

@@ -18,7 +18,9 @@ def measure(noise: float, *, bias: float = 0.0, seed: int = 0, naive_noise: floa
     return evaluate(TRUTH, predicted.to_numpy(), naive)
 
 
-def verdicts(challenger: Metrics, champion: Metrics | None, highest: float = 400) -> dict[str, bool]:
+def verdicts(
+    challenger: Metrics, champion: Metrics | None, highest: float = 400
+) -> dict[str, bool]:
     return {gate.id: gate.passed for gate in judge(challenger, champion, highest, LIMITS)}
 
 
@@ -89,7 +91,9 @@ def test_winning_on_average_does_not_excuse_losing_a_segment() -> None:
     off = np.asarray((INDEX.hour < 9) | (INDEX.hour > 22))
     predicted = TRUTH.to_numpy().copy()
     predicted[off] += rng.choice([-10.0, 10.0], off.sum())
-    result = {gate.id: gate for gate in judge(evaluate(TRUTH, predicted, naive), champion, 400, LIMITS)}
+    result = {
+        gate.id: gate for gate in judge(evaluate(TRUTH, predicted, naive), champion, 400, LIMITS)
+    }
     assert result["G1"].passed
     assert not result["G4"].passed
     assert "off_hours" in result["G4"].detail

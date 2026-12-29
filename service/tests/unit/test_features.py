@@ -118,7 +118,7 @@ def test_a_gap_is_never_bridged_or_filled(readings: pd.DataFrame) -> None:
     features = build_features(readings.drop(missing))
     assert len(features) == len(readings)
     assert features.loc[missing, TARGET].isna().all()
-    inside, after = readings.index[410], readings.index[425]
+    inside, after = readings.index[410], readings.index[430]
     assert np.isnan(features.loc[missing[-1] + HOUR, "lag_1h"])
     assert features.loc[after, "lag_24h"] == readings.loc[after - 24 * HOUR, TARGET]
     window = readings.drop(missing).loc[inside - 24 * HOUR : inside - HOUR, TARGET]
@@ -163,14 +163,16 @@ def test_scoring_needs_no_more_history_than_the_declared_lookback() -> None:
 
 def test_hiding_lags_is_repeatable_and_spares_what_must_stay(readings: pd.DataFrame) -> None:
     features = build_features(readings, 1)[feature_names(1)]
-    hidden = hide_lags(features, share=0.1, seed=7)
-    pd.testing.assert_frame_equal(hidden, hide_lags(features, share=0.1, seed=7))
+    hidden = hide_lags(features, delay_hours=1, share=0.1, seed=7)
+    again = hide_lags(features, delay_hours=1, share=0.1, seed=7)
+    pd.testing.assert_frame_equal(hidden, again)
     changed = hidden.isna() & features.notna()
     touched = set(changed.columns[changed.any()])
     assert {"lag_3h", "lag_4h", "lag_24h", "lag_7d", "currentA_lag2"} <= touched
     assert not touched & {"hour", "is_weekend", "rolling_mean_24h", "diff_24h", "lag_2h"}
     assert changed["lag_24h"].mean() == pytest.approx(0.1, abs=0.04)
-    pd.testing.assert_frame_equal(hide_lags(features, share=0.0, seed=7), features.astype(float))
+    untouched = hide_lags(features, delay_hours=1, share=0.0, seed=7)
+    pd.testing.assert_frame_equal(untouched, features.astype(float))
 
 
 @pytest.mark.parametrize(

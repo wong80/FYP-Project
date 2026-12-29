@@ -1,4 +1,5 @@
 import pytest
+
 from chiller_forecast import cli
 
 

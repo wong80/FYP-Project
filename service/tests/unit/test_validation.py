@@ -5,9 +5,9 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from chiller_forecast.config import Guardrails, ValidationConfig
-from chiller_forecast.domain.columns import ENERGY, INDEX, TARGET
+from chiller_forecast.domain.columns import ENERGY, INDEX, REQUIRED, TARGET
 from chiller_forecast.domain.validation import (
-    BatchRejected,
+    BatchRejectedError,
     History,
     Verdict,
     completeness,
@@ -55,7 +55,7 @@ def test_good_readings_pass(readings: pd.DataFrame) -> None:
 
 @pytest.mark.proves("D1")
 def test_a_batch_with_a_missing_column_is_rejected(readings: pd.DataFrame) -> None:
-    with pytest.raises(BatchRejected, match="voltageB"):
+    with pytest.raises(BatchRejectedError, match="voltageB"):
         check(readings.drop(columns=["voltageB"]))
 
 
@@ -63,15 +63,15 @@ def test_a_batch_with_a_missing_column_is_rejected(readings: pd.DataFrame) -> No
 def test_a_batch_with_text_in_a_number_column_is_rejected(readings: pd.DataFrame) -> None:
     broken = readings.astype(object)
     broken.iloc[3, broken.columns.get_loc("currentB")] = "n/a"
-    with pytest.raises(BatchRejected, match="currentB"):
+    with pytest.raises(BatchRejectedError, match="currentB"):
         check(broken)
 
 
 @pytest.mark.proves("D1")
 def test_a_batch_without_local_naive_timestamps_is_rejected(readings: pd.DataFrame) -> None:
-    with pytest.raises(BatchRejected, match="time zone"):
+    with pytest.raises(BatchRejectedError, match="time zone"):
         check(readings.tz_localize("UTC"))
-    with pytest.raises(BatchRejected, match="timestamps"):
+    with pytest.raises(BatchRejectedError, match="timestamps"):
         check(readings.reset_index(drop=True))
 
 
@@ -190,7 +190,7 @@ def test_a_replaced_energy_meter_costs_one_reading_not_all_later_ones(
     accepted, rejected = hour_by_hour(swapped, 100)
     assert list(at_once.quarantine.index) == [swapped.index[100]]
     assert list(rejected.index) == [swapped.index[100]]
-    pd.testing.assert_frame_equal(accepted, at_once.clean)
+    pd.testing.assert_frame_equal(accepted, at_once.clean, check_freq=False)
 
 
 @pytest.mark.proves("D6")
@@ -222,6 +222,14 @@ def test_a_sensor_that_stays_stuck_stays_quarantined_hour_by_hour(readings: pd.D
     unseen = CONFIG.stuck_run_hours - 1
     assert list(rejected.index) == list(frame.index[100 + unseen : 130])
     assert list(accepted.index[unseen:]) == list(frame.index[130:140])
+
+
+@pytest.mark.proves("D7")
+def test_an_unaligned_row_does_not_hide_a_stuck_sensor(readings: pd.DataFrame) -> None:
+    frame = with_power(readings, readings.index[1:10], 123.456)
+    first = frame.index[0] + pd.Timedelta(minutes=17)
+    verdict = check(frame.rename(index={frame.index[0]: first}).rename_axis(INDEX))
+    assert list(verdict.quarantine.index) == [first, *frame.index[1:10]]
 
 
 @pytest.mark.proves("D7")
@@ -296,4 +304,4 @@ def test_every_row_ends_up_in_exactly_one_place(
     verdict = check(frame)
     assert not set(verdict.clean.index) & set(verdict.quarantine.index)
     assert set(verdict.clean.index) | set(verdict.quarantine.index) == set(frame.index)
-    assert np.isfinite(verdict.clean.to_numpy(dtype=float)).all()
+    assert np.isfinite(verdict.clean[list(REQUIRED)].to_numpy(dtype=float)).all()

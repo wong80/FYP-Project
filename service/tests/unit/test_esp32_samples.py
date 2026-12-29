@@ -34,7 +34,10 @@ def hourly(samples: list[dict], now: str) -> pd.DataFrame:
 @pytest.mark.parametrize("legacy", [False, True])
 def test_minutes_become_hourly_means_in_kilowatts(legacy: bool) -> None:
     result = hourly(minutes(legacy=legacy), now="2026-03-02 11:40")
-    assert list(result.index) == [pd.Timestamp("2026-03-02 09:00"), pd.Timestamp("2026-03-02 10:00")]
+    assert list(result.index) == [
+        pd.Timestamp("2026-03-02 09:00"),
+        pd.Timestamp("2026-03-02 10:00"),
+    ]
     assert list(result.columns) == list(READING_COLUMNS)
     assert result["activePowerA"].iloc[0] == pytest.approx(30.0)
     assert result[TARGET].iloc[0] == pytest.approx(90.0)

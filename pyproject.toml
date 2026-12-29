@@ -84,6 +84,7 @@ markers = [
 
 [tool.ruff]
 line-length = 100
+src = [".", "service/src"]
 extend-exclude = ["research"]
 
 [tool.ruff.lint]
