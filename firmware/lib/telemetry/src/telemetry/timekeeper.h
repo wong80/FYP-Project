@@ -23,6 +23,7 @@ class Timekeeper {
   };
 
   void compareWithRtc(Uptime now, Notices& notices);
+  std::optional<RtcReading> readRtcTwice();
   void adopt(std::int64_t epoch, Uptime now, std::string_view source, Notices& notices);
   bool agreesWith(std::int64_t epoch, Uptime now) const;
 
