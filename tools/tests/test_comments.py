@@ -1,0 +1,66 @@
+from pathlib import Path
+
+import pytest
+
+from tools.policy.comments import find_comments
+
+
+def lines(name: str, text: str) -> list[int]:
+    return [finding.line for finding in find_comments(Path(name), text)]
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "expected"),
+    [
+        ("a.py", "x = 1  # why\n", [1]),
+        ("a.py", "x = '# not a comment'\n", []),
+        ("a.py", '"""Module docstring."""\nx = 1\n', [1]),
+        ("a.py", 'def f():\n    """Docstring."""\n    return 1\n', [2]),
+        ("a.py", "class A:\n    'Docstring.'\n", [2]),
+        ("a.py", "async def f():\n    'Docstring.'\n", [2]),
+        ("a.py", 'def f():\n    return """text # inside"""\n', []),
+        ("a.py", "#!/usr/bin/env python3\nx = 1\n", []),
+        ("a.py", "x = 1\n#!/usr/bin/env python3\n", [2]),
+        ("a.py", "x = y  # type: ignore\nz = 1  # noqa: F401\n", [1, 2]),
+        ("a.pyi", "x: int  # why\n", [1]),
+        ("a.sh", "#!/bin/sh\nset -e\n# why\necho hi # why\n", [3, 4]),
+        ("a.sh", 'echo "# no" \'# no\' ${#x} $# a#b\n', []),
+        ("a.sh", 'echo "a\n# still a string\n"\n', []),
+        ("Dockerfile", "FROM a\n# why\nRUN b\n", [2]),
+        ("service.Dockerfile", "# why\nFROM a\n", [1]),
+        ("crontab", "# why\n5 * * * * chiller score\n", [1]),
+        ("a.toml", 'a = "#1"\nb = 1 # why\nc = \'\'\'\n# text\n\'\'\'\n', [2]),
+        ("a.yaml", "a: 'x # y'\nb: http://h/#frag\nc: 1 # why\n# why\n", [3, 4]),
+        ("a.yml", "name: don't stop\nb: 2 # why\n", [2]),
+        ("a.yml", "run: |\n  echo hi\n  # why\n", [3]),
+        ("a.ini", "[env]\n; why\na = b ; why\nc = http://x;y\n", [2, 3]),
+        ("a.cpp", 'auto a = "// no";\nint b; // why\n/* why\nmore */\nint c;\n', [2, 3]),
+        ("a.h", "char q = '\"'; int n = 1'000; // why\n", [1]),
+        ("a.hpp", 'auto r = R"(// no)"; /* why */\n', [1]),
+        ("a.sql", "SELECT '--no', \"--no\"; -- why\n/* why */\n", [1, 2]),
+        ("a.sql", "DO $$\nBEGIN\n-- why\nEND $$;\n", [3]),
+        ("CMakeLists.txt", 'set(A "#no")\n# why\n', [2]),
+        ("a.js", "const a = `// no`; // why\n", [1]),
+        ("a.ps1", "# why\n<# why #>\n$a = '#no'\n", [1, 2]),
+        (".gitignore", "# why\n*.log\n", [1]),
+        (".env.example", "A=b#c\n# why\n", [2]),
+        ("a.md", "# Heading\n\n```python\nx = 1  # why\n```\n", [4]),
+        ("a.md", "```bash\n# why\nls\n```\n```text\n# fine\n```\n", [2]),
+        ("a.md", "- item\n\n  ```yaml\n  a: 1 # why\n  ```\n", [4]),
+        ("a.json", '{"a": "// fine"}\n', []),
+        ("a.bin", "# unknown types are ignored\n", []),
+    ],
+)
+def test_finds_comments(name: str, text: str, expected: list[int]) -> None:
+    assert lines(name, text) == expected
+
+
+def test_reports_the_offending_text() -> None:
+    (finding,) = find_comments(Path("a.py"), "x = 1  # explain\n")
+    assert finding.path == Path("a.py")
+    assert "explain" in finding.message
+
+
+def test_unparseable_python_is_a_finding_not_a_crash() -> None:
+    (finding,) = find_comments(Path("a.py"), "def (:\n")
+    assert "cannot parse" in finding.message
