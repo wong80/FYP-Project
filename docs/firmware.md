@@ -130,7 +130,7 @@ You usually do nothing. The device keeps the last 1,440 readings, one day, in me
 Readings are only on the card when the network was away for more than a day, or when the device restarted while readings were waiting. To get them:
 
 1. Switch the device off, take out the card and copy `readings.csv`. Don't edit the original.
-2. Import the copy into the forecasting service. Importing a reading twice is harmless, because its key is its time.
+2. [Import the copy](runbook.md#import-readings) into the forecasting service with `chiller ingest-sd-log`. Importing a reading twice is harmless, because its key is its time.
 
 Rows without a time are not imported. You can date them yourself if `events.csv` has a `clock_set` row after them and no `boot` row in between: the row's `epoch` is the `epoch` of `clock_set`, minus its `uptime_s`, plus the `uptime_s` of the row.
 
@@ -148,7 +148,7 @@ These points cannot be tested without the device. Do them once.
 
 1. **Receive pin of meter 3.** The old code used GPIO13, but the old wiring notes said GPIO14. The firmware keeps GPIO13. Run `check_meters`: it tries both pins and prints which one answers. If it is GPIO14, change the default of `METER3_RX_PIN` in `firmware/include/pins.h`.
 2. **Transmit pin of meter 3.** GPIO12 also selects the flash voltage when the ESP32 starts. If the meter pulls it high at that moment, the device does not start. Connect all meters and switch the device off and on ten times. If it ever fails to start, move this wire to another free pin, such as GPIO27, and change `meter3` in `firmware/include/pins.h`.
-3. **Range of the meters.** The samples in the contract show more than 400 A. A PZEM-004T measures at most 100 A. Compare one reading with a clamp meter and find out whether a factor for the current transformers is missing.
+3. **Range of the meters.** A PZEM-004T measures at most 100 A. In [the building data](evidence.md#the-dataset) each phase carries several hundred amperes on average. The firmware stores what the meter says and applies no factor. Compare one reading with a clamp meter, and find out whether the current transformers need a factor.
 4. **Networks.** Check that the screen shows `eduroam` and that `events.csv` has a `clock_set` or `clock_corrected` row from the network. If the campus blocks network time, set the clock with `check_screen_clock` and check it every few months.
 5. **Outage.** Switch the network off for ten minutes. The queue on the screen must grow by one each minute and go back to 0 afterwards. All ten readings must be in Firebase.
 6. **Card.** Take the card out for two minutes and put it back. The screen must show `SD ERROR` and then `SD ok`.

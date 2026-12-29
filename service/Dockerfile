@@ -8,7 +8,7 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never
 WORKDIR /source
 COPY pyproject.toml uv.lock ./
-COPY service/pyproject.toml service/README.md service/
+COPY service/pyproject.toml service/
 RUN uv sync --locked --no-dev --package chiller-forecast --no-install-workspace
 COPY service/src service/src
 RUN uv sync --locked --no-dev --package chiller-forecast --no-editable \
