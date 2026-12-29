@@ -20,6 +20,9 @@ inline constexpr std::string_view readingsHeader =
     "voltage3,current3,power3";
 inline constexpr std::string_view eventsHeader = "epoch,timestamp,uptime_s,event,detail";
 
+std::string volts(const Measurement& measurement);
+std::string amps(const Measurement& measurement);
+std::string watts(const Measurement& measurement);
 std::string readingRow(const Moment& moment, const Phases& phases);
 std::string readingJson(std::int64_t epoch, const Phases& phases);
 std::string eventRow(const Moment& moment, std::string_view event, std::string_view detail);

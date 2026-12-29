@@ -8,12 +8,6 @@ namespace telemetry {
 
 namespace {
 
-std::string volts(const Measurement& measurement) { return fixedPoint(measurement.decivolts, 1); }
-
-std::string amps(const Measurement& measurement) { return fixedPoint(measurement.milliamps, 3); }
-
-std::string watts(const Measurement& measurement) { return fixedPoint(measurement.deciwatts, 1); }
-
 std::string momentColumns(const Moment& moment) {
   const std::string time =
       moment.epoch ? std::to_string(*moment.epoch) + ',' + timestamp(*moment.epoch) : ",";
@@ -31,6 +25,12 @@ std::string csvText(std::string_view text) {
 }
 
 }
+
+std::string volts(const Measurement& measurement) { return fixedPoint(measurement.decivolts, 1); }
+
+std::string amps(const Measurement& measurement) { return fixedPoint(measurement.milliamps, 3); }
+
+std::string watts(const Measurement& measurement) { return fixedPoint(measurement.deciwatts, 1); }
 
 std::string readingRow(const Moment& moment, const Phases& phases) {
   std::string row = momentColumns(moment);
