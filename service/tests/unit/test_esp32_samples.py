@@ -56,6 +56,27 @@ def test_the_hour_that_is_still_running_is_left_out() -> None:
     assert len(hourly(minutes(count=60), now="2026-03-02 10:00")) == 1
 
 
+def test_an_outage_does_not_freeze_the_first_part_of_an_hour() -> None:
+    samples = minutes(count=65)
+    for sample in samples[35:60]:
+        sample.update(power1=0.0, power2=0.0, power3=0.0)
+    assert hourly(samples[:35], now="2026-03-02 10:05").empty
+    assert hourly(samples[:50], now="2026-03-02 11:05").empty
+    whole = hourly(samples, now="2026-03-02 11:05")
+    assert whole[TARGET].to_dict() == {pd.Timestamp("2026-03-02 09:00"): pytest.approx(52.5)}
+
+
+def test_part_of_an_hour_counts_when_the_device_measured_no_more() -> None:
+    samples = minutes(count=35) + minutes("2026-03-02 12:10", count=5)
+    result = hourly(samples, now="2026-03-02 12:20")
+    assert list(result.index) == [pd.Timestamp("2026-03-02 09:00")]
+
+
+def test_a_sample_from_the_future_says_nothing_about_earlier_hours() -> None:
+    samples = minutes(count=35) + minutes("2027-01-01 00:00", count=1)
+    assert hourly(samples, now="2026-03-02 10:05").empty
+
+
 def test_an_hour_with_too_few_complete_samples_is_a_gap() -> None:
     samples = minutes(count=60 + 29)
     assert list(hourly(samples, now="2026-03-03").index) == [pd.Timestamp("2026-03-02 09:00")]
@@ -75,9 +96,9 @@ def test_unreadable_values_and_times_are_ignored() -> None:
 
 
 def test_a_sample_that_arrives_twice_counts_once() -> None:
-    samples = minutes(count=30)
-    assert len(hourly(samples, now="2026-03-03")) == 1
-    assert hourly(samples[:29] + samples[:29], now="2026-03-03").empty
+    samples, later = minutes(count=30), minutes("2026-03-02 10:00", count=1)
+    assert len(hourly(samples + later, now="2026-03-03")) == 1
+    assert hourly(samples[:29] + samples[:29] + later, now="2026-03-03").empty
 
 
 def test_no_samples_give_an_empty_table_with_the_right_columns() -> None:
