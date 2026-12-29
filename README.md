@@ -17,9 +17,9 @@ This is the mean absolute error over six periods of two weeks that the model had
 | Method | Error |
 |---|---|
 | Repeat the same hour of last week | 36.4 kW |
-| This service | 19.0 kW |
-| This service when readings arrive one hour late | 28.3 kW |
-| This service when readings arrive two hours late | 31.2 kW |
+| This service | 18.6 kW |
+| This service when readings arrive one hour late | 28.2 kW |
+| This service when readings arrive two hours late | 30.6 kW |
 
 `uv run poe evidence` measures these numbers again. [The evidence page](docs/evidence.md) has the details and the measurements behind the design.
 
