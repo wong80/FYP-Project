@@ -6,7 +6,7 @@ import pytest
 
 from chiller_forecast.validation import INDEX_NAME, READING_COLUMNS
 
-DATASET = Path(__file__).resolve().parents[2] / "Datasets" / "Combined.xlsx"
+DATASET = Path(__file__).resolve().parents[2] / "data" / "Combined.xlsx"
 
 
 def make_readings(hours: int = 24 * 21, start: str = "2024-03-04 00:00", seed: int = 0) -> pd.DataFrame:
@@ -38,5 +38,5 @@ def readings() -> pd.DataFrame:
 @pytest.fixture(scope="session")
 def real_data() -> pd.DataFrame:
     if not DATASET.exists():
-        pytest.skip("Datasets/Combined.xlsx not available")
+        pytest.skip("data/Combined.xlsx not available")
     return pd.read_excel(DATASET).set_index(INDEX_NAME).sort_index()
