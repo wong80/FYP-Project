@@ -3,6 +3,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from difflib import unified_diff
 from enum import StrEnum
+from io import StringIO
 from typing import TextIO
 
 from tools.dependabot.plan import Target
@@ -16,6 +17,7 @@ class Status(StrEnum):
     FAILED = "failed"
 
 
+NO_LINE_BREAK = "\n\\ No newline at end of file\n"
 LEVELS = {Status.ATTENTION: "warning", Status.FAILED: "error"}
 
 
@@ -30,8 +32,9 @@ class Outcome:
 
     def __str__(self) -> str:
         numbers = ", ".join(f"#{number}" for number in self.alerts)
-        subject = f"{self.package} in {self.manifest} " if self.package else ""
-        return f"{self.status}: {subject}(alert {numbers}): {self.detail}"
+        alerts = f"alert{'s' if len(self.alerts) > 1 else ''} {numbers}"
+        subject = f"{self.package} in {self.manifest} ({alerts})" if self.package else alerts
+        return f"{self.status}: {subject}: {self.detail}"
 
 
 def outcome(
@@ -64,7 +67,7 @@ class Log:
 def as_json(repository: str, outcomes: Iterable[Outcome]) -> str:
     listed = list(outcomes)
 
-    def describe(*wanted: Status) -> list[dict[str, object]]:
+    def entries(*wanted: Status) -> list[dict[str, object]]:
         return [
             {
                 "alerts": list(entry.alerts),
@@ -78,16 +81,14 @@ def as_json(repository: str, outcomes: Iterable[Outcome]) -> str:
 
     report = {
         "dry_run": True,
-        "failed": describe(Status.FAILED),
-        "fixes": describe(Status.PLANNED),
+        "failed": entries(Status.FAILED),
+        "fixes": entries(Status.PLANNED),
         "repository": repository,
-        "skipped": describe(Status.SKIPPED, Status.ATTENTION),
+        "skipped": entries(Status.SKIPPED, Status.ATTENTION),
     }
     return json.dumps(report, indent=2, sort_keys=True).replace("##[", "\\u0023#[")
 
 
 def difference(path: str, old: str, new: str) -> str:
-    lines = unified_diff(
-        old.splitlines(keepends=True), new.splitlines(keepends=True), f"a/{path}", f"b/{path}"
-    )
-    return "".join(line if line.endswith("\n") else f"{line}\n" for line in lines)
+    lines = unified_diff(list(StringIO(old)), list(StringIO(new)), f"a/{path}", f"b/{path}")
+    return "".join(line if line.endswith("\n") else f"{line}{NO_LINE_BREAK}" for line in lines)

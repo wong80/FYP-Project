@@ -102,10 +102,12 @@ def read_alerts(
 
 
 def summary(total: int, selection: Selection) -> str:
-    ignored = "".join(
-        f", {count} ignored ({reason})" for reason, count in Counter(selection.ignored).items()
-    )
-    return f"{total} open alerts: {len(selection.eligible)} to fix{ignored}"
+    counts = [f"{len(selection.eligible)} to fix"]
+    if selection.refused:
+        counts.append(f"{len(selection.refused)} refused")
+    for reason, count in Counter(selection.ignored).items():
+        counts.append(f"{count} ignored ({reason})")
+    return f"{total} open alerts: {', '.join(counts)}"
 
 
 if __name__ == "__main__":
