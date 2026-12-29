@@ -46,7 +46,12 @@ def test_placeholders_and_binary_files_are_not_secrets(tmp_path: Path) -> None:
     placeholder = write(
         tmp_path, "a.md", "https://<project>-default-rtdb.<region>.firebasedatabase.app\n"
     )
-    example = write(tmp_path, "b.md", "https://example-default-rtdb.firebaseio.com\n")
+    example = write(
+        tmp_path,
+        "b.h",
+        "https://example-default-rtdb.firebaseio.com\n"
+        "https://your-project-default-rtdb.region.firebasedatabase.app\n",
+    )
     binary = Path("c.png")
     (tmp_path / binary).write_bytes(b"\x89PNG\x00\xff" + b"AIza" + b"b" * 35)
     assert leaked_secrets(tmp_path, [placeholder, example, binary]) == []

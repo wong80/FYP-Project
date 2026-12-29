@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from tools.policy.docs import broken_links, missing_paths, unknown_commands
+from tools.policy.findings import Finding
 
 
 def write(root: Path, files: dict[str, str]) -> Path:
@@ -13,7 +14,7 @@ def write(root: Path, files: dict[str, str]) -> Path:
     return root
 
 
-def messages(findings: list) -> list[str]:
+def messages(findings: list[Finding]) -> list[str]:
     return [finding.message for finding in findings]
 
 
@@ -67,7 +68,10 @@ def test_mentioned_paths_must_exist(tmp_path: Path) -> None:
     root = write(
         tmp_path,
         {
-            "a.md": "`service/x.py` `service/gone.py` `service/*.py` `docs/<name>.md` `a/b` `service/`\n",
+            "a.md": (
+                "`service/x.py` `service/gone.py` `service/*.py`\n"
+                "`docs/<name>.md` `a/b` `service/`\n"
+            ),
             "service/x.py": "",
         },
     )

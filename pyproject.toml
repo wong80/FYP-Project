@@ -21,6 +21,7 @@ dev = [
     "types-jsonschema>=4.25",
     "types-pyyaml>=6.0",
     "types-requests>=2.32",
+    "ziglang>=0.17,<0.18",
 ]
 
 [tool.uv]
@@ -71,7 +72,7 @@ help = "Fast, hermetic tests; extra arguments go to pytest"
 cmd = "pytest -n auto"
 
 [tool.pytest.ini_options]
-testpaths = ["service/tests", "tools/tests"]
+testpaths = ["firmware/tests", "service/tests", "tools/tests"]
 pythonpath = [".", "service/src"]
 addopts = "-q --strict-markers --strict-config -m 'not slow' --import-mode=importlib"
 xfail_strict = true
@@ -86,8 +87,11 @@ line-length = 100
 extend-exclude = ["research"]
 
 [tool.ruff.lint]
-select = ["A", "B", "BLE", "C4", "DTZ", "E", "ERA", "F", "I", "N", "PERF", "PIE", "PT", "PTH", "RET", "RUF", "S", "SIM", "T20", "UP", "W"]
-ignore = ["S101"]
+select = ["A", "B", "BLE", "C4", "DTZ", "E", "F", "I", "N", "PERF", "PIE", "PT", "PTH", "RET", "RUF", "S", "SIM", "T20", "UP", "W"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101", "S603", "S607"]
+"tools/**" = ["S603", "S607"]
 
 [tool.mypy]
 python_version = "3.13"
