@@ -12,7 +12,7 @@ namespace {
 
 constexpr milliseconds associationTime{3'000};
 constexpr milliseconds firstTimeSyncDelay{2'000};
-constexpr milliseconds timeSyncInterval{3'600'000};
+constexpr milliseconds timeSyncInterval{10'800'000};
 constexpr milliseconds meterReplyTime{60};
 constexpr milliseconds meterTimeout{100};
 constexpr milliseconds nameLookupTimeout{15'000};

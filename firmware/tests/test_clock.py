@@ -65,6 +65,11 @@ def test_the_rtc_keeps_a_long_outage_on_time(simulator: Simulator) -> None:
     assert max(map(abs, report.clock_errors)) <= 2
 
 
+def test_a_rtc_that_goes_wrong_is_ignored_while_network_time_works(simulator: Simulator) -> None:
+    report = simulator.run("advance 65m\nrtc fast 1h\nadvance 5h")
+    assert max(map(abs, report.clock_errors)) <= 1
+
+
 @pytest.mark.parametrize("before", ["", "advance 3h\n"])
 def test_one_wrong_answer_of_the_rtc_does_not_move_the_clock(
     simulator: Simulator, before: str
