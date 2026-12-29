@@ -53,6 +53,8 @@ PHASE_A_LAGS = {
     "currentA_lag2": ("currentA", 336),
 }
 LOOKBACK_HOURS = max(TARGET_LAGS.values())
+ROLLING_HOURS = {"24h": 24, "7d": 168}
+DECIMALS = 6
 
 
 def recent_lags(delay_hours: int) -> dict[str, int]:
@@ -67,21 +69,29 @@ def feature_names(delay_hours: int = 0) -> list[str]:
 def build_features(readings: pd.DataFrame, delay_hours: int = 0) -> pd.DataFrame:
     _check(readings)
     frame = _hourly(readings)
-    index = pd.DatetimeIndex(frame.index)
     power = frame[TARGET].astype(float)
-    newest = power.shift(1 + delay_hours)
-    columns = _calendar(index)
-    columns |= {name: power.shift(hours) for name, hours in TARGET_LAGS.items()}
-    columns |= {
+    measured = {name: power.shift(hours) for name, hours in TARGET_LAGS.items()}
+    measured |= {
         name: frame[column].astype(float).shift(hours)
         for name, (column, hours) in PHASE_A_LAGS.items()
     }
-    for name, hours in {"24h": 24, "7d": 168}.items():
-        columns[f"rolling_mean_{name}"] = newest.rolling(hours, min_periods=1).mean()
-        columns[f"rolling_std_{name}"] = newest.rolling(hours, min_periods=2).std()
-    columns["diff_24h"] = power.shift(24) - power.shift(168)
-    columns |= {name: power.shift(hours) for name, hours in recent_lags(delay_hours).items()}
-    return frame.assign(**columns)
+    measured |= {name: power.shift(hours) for name, hours in recent_lags(delay_hours).items()}
+    calculated = _calendar(pd.DatetimeIndex(frame.index))
+    calculated |= rolling_statistics(power.shift(1 + delay_hours))
+    calculated["diff_24h"] = measured["lag_24h"] - measured["lag_7d"]
+    rounded = {name: column.round(DECIMALS) for name, column in calculated.items()}
+    return frame.assign(**measured, **rounded)
+
+
+def rolling_statistics(newest: pd.Series, *, missing_hours: int = 0) -> dict[str, pd.Series]:
+    columns = {}
+    for name, hours in ROLLING_HOURS.items():
+        width = hours - missing_hours
+        padded = np.concatenate([np.full(width - 1, np.nan), newest])
+        windows = np.ma.masked_invalid(np.lib.stride_tricks.sliding_window_view(padded, width))
+        columns[f"rolling_mean_{name}"] = windows.mean(axis=1).filled(np.nan)
+        columns[f"rolling_std_{name}"] = windows.std(axis=1, ddof=1).filled(np.nan)
+    return {name: pd.Series(values, index=newest.index) for name, values in columns.items()}
 
 
 def features_at(

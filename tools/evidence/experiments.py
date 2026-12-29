@@ -10,10 +10,12 @@ from chiller_forecast.config import Guardrails, TrainingConfig
 from chiller_forecast.domain.clock import HOUR
 from chiller_forecast.domain.columns import PHASE_CURRENTS, TARGET
 from chiller_forecast.domain.features import (
+    DECIMALS,
     NOTEBOOK_FEATURES,
     build_features,
     observed,
     recent_lags,
+    rolling_statistics,
 )
 from chiller_forecast.domain.forecasting import Forecaster
 from chiller_forecast.domain.gates import judge
@@ -97,10 +99,8 @@ def describe_validation(readings: pd.DataFrame, guardrails: Guardrails) -> dict[
 def late_features(readings: pd.DataFrame, delay_hours: int) -> pd.DataFrame:
     features = build_features(readings).astype(float)
     newest = features[TARGET].shift(1 + delay_hours)
-    for name, hours in {"24h": 24, "7d": 168}.items():
-        window = newest.rolling(hours - delay_hours, min_periods=1)
-        features[f"rolling_mean_{name}"] = window.mean()
-        features[f"rolling_std_{name}"] = window.std()
+    shorter = rolling_statistics(newest, missing_hours=delay_hours)
+    features = features.assign(**{name: values.round(DECIMALS) for name, values in shorter.items()})
     for name, hours in recent_lags(ON_TIME).items():
         if hours <= delay_hours:
             features[name] = np.nan
