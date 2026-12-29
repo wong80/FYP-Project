@@ -1,4 +1,6 @@
 import json
+from collections.abc import Sequence
+from pathlib import Path
 
 import pytest
 
@@ -85,15 +87,68 @@ def test_an_open_pull_request_is_respected_even_without_its_branch(automation: A
     assert "pull/100" in result.log
 
 
-def test_a_newer_patch_gets_its_own_pull_request(automation: Automation) -> None:
+def test_a_newer_patch_gets_its_own_pull_request_that_names_all_it_fixes(
+    automation: Automation,
+) -> None:
     automation.publish({"requirements.txt": OLD}, payload())
     automation.start()
     automation.server.alerts.append(payload(patched="2.33.0", number=8))
-    assert automation.start().code == 0
+    for _ in range(2):
+        assert automation.start().code == 0
+        assert len(automation.server.pulls) == 2
     second = automation.server.writes[2].body
     assert second["head"] == f"{BRANCH}-fix"
+    assert second["title"] == "Bump requests from 2.28.0 to 2.33.0"
+    assert "dependabot/7" in second["body"]
     assert "dependabot/8" in second["body"]
-    assert "dependabot/7" not in second["body"]
+
+
+def test_an_alert_that_the_default_branch_already_solves_is_not_claimed(
+    automation: Automation,
+) -> None:
+    automation.publish(
+        {"requirements.txt": "requests==2.32.0\n"}, payload(patched="2.31.0"), payload(number=8)
+    )
+    assert automation.start().code == 0
+    body = automation.server.writes[0].body["body"]
+    assert "dependabot/8" in body
+    assert "dependabot/7" not in body
+
+
+def test_the_same_package_in_three_files_is_fixed_as_branch_names_become_free(
+    automation: Automation,
+) -> None:
+    files = {f"{folder}/requirements.txt": OLD for folder in "abc"}
+    alerts = [payload(manifest=path, number=number) for number, path in enumerate(files, 1)]
+    automation.publish(files, *alerts)
+    first = automation.start()
+    assert first.code == 0
+    assert automation.sandbox.changed(BRANCH) == {"a/requirements.txt": "M"}
+    assert automation.sandbox.changed(f"{BRANCH}-fix") == {"b/requirements.txt": "M"}
+    assert [line for line in first.log.splitlines() if "c/requirements.txt" in line] == [
+        line for line in first.log.splitlines() if line.startswith("::warning")
+    ]
+    automation.sandbox.merge(BRANCH)
+    automation.server.pulls[0]["state"] = "closed"
+    assert automation.start().code == 0
+    assert automation.sandbox.changed(BRANCH) == {"c/requirements.txt": "M"}
+    assert [pull["head"]["ref"] for pull in automation.server.pulls] == [
+        BRANCH,
+        f"{BRANCH}-fix",
+        BRANCH,
+    ]
+
+
+def test_a_fix_that_solves_two_files_is_proposed_once(automation: Automation) -> None:
+    automation.publish(
+        {"requirements.txt": "requests>=2.28.0\n", "constraints.txt": "requests==2.28.0\n"},
+        payload(),
+        payload(manifest="constraints.txt", number=8),
+    )
+    assert automation.start().code == 0
+    assert automation.sandbox.changed(BRANCH) == {"requirements.txt": "M", "constraints.txt": "M"}
+    assert automation.sandbox.branches() == {"main", BRANCH}
+    assert len(automation.server.pulls) == 1
 
 
 def test_a_closed_pull_request_is_a_decision_and_is_not_repeated(automation: Automation) -> None:
@@ -151,6 +206,18 @@ def test_a_surprise_in_one_file_does_not_stop_the_others(automation: Automation)
     automation.publish(files, minimist(severity="critical", number=1), payload())
     result = automation.start()
     assert result.code == 1
+    assert len(automation.server.pulls) == 1
+
+
+def test_a_surprise_while_a_tool_runs_does_not_stop_the_others(automation: Automation) -> None:
+    def broken(argv: Sequence[str], directory: Path) -> None:
+        raise KeyError(argv[0], directory.name)
+
+    automation.publish(npm_files(), minimist(severity="critical", number=1), payload())
+    automation.tools.effects["npm"] = broken
+    result = automation.start()
+    assert result.code == 1
+    assert "KeyError" in result.log
     assert len(automation.server.pulls) == 1
 
 

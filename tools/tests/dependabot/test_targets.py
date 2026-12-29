@@ -1,3 +1,6 @@
+import pytest
+
+from tools.dependabot.plan import FixError
 from tools.dependabot.targets import group, plan
 from tools.tests.dependabot.samples import Tree, alert, planned, skipped, target
 
@@ -15,6 +18,20 @@ version = "2.31.0"
 source = { registry = "https://pypi.org/simple" }
 wheels = [{ url = "https://example.com/a.whl" }]
 """
+MALFORMED = {
+    "uv.lock": (
+        "[[",
+        'package = "x"\n',
+        '[[package]]\nversion = "1.0"\n',
+        '[[package]]\nname = "requests"\nversion = "1.0"\nsource = 1\n',
+    ),
+    "package-lock.json": (
+        "{",
+        '{"packages": ["requests"]}',
+        '{"packages": {"node_modules/requests": null}}',
+        "[" * 100_000,
+    ),
+}
 UV = Tree({"uv.lock": LOCK, "service/pyproject.toml": '[project]\ndependencies = ["requests"]\n'})
 
 
@@ -46,10 +63,21 @@ def test_a_workspace_member_and_its_lock_file_become_one_fix() -> None:
     assert [(found.manifest, len(found.alerts)) for found in grouped] == [("uv.lock", 2)]
 
 
-def test_a_broken_lock_file_does_not_stop_the_other_alerts() -> None:
-    tree = Tree({"uv.lock": "[[", "requirements.txt": "flask==1.0\n"})
+@pytest.mark.parametrize("lock", MALFORMED["uv.lock"])
+def test_a_malformed_lock_file_does_not_stop_the_other_alerts(lock: str) -> None:
+    tree = Tree({"uv.lock": lock, "requirements.txt": "flask==1.0\n"})
     alerts = [alert(manifest="pyproject.toml"), alert("flask", "1.1", number=8)]
     assert len(group(alerts, tree)) == 2
+
+
+@pytest.mark.parametrize(
+    ("path", "lock"), [(path, lock) for path, locks in MALFORMED.items() for lock in locks]
+)
+def test_a_malformed_lock_file_is_an_error_that_names_the_file(path: str, lock: str) -> None:
+    ecosystem = "pip" if path == "uv.lock" else "npm"
+    tree = Tree({path: lock, "package.json": "{}", "pyproject.toml": ""})
+    with pytest.raises(FixError, match=path):
+        plan(target(alert(ecosystem=ecosystem, manifest=path)), tree)
 
 
 def test_the_most_severe_fix_comes_first() -> None:

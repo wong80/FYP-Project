@@ -1,4 +1,5 @@
-from tools.tests.dependabot.harness import Automation, minimist, npm_files
+from tools.tests.dependabot.fake_github import ROOT, Answer
+from tools.tests.dependabot.harness import Automation, locks, minimist, npm_files
 from tools.tests.dependabot.samples import payload
 from tools.tests.dependabot.sandbox import Sandbox
 
@@ -60,6 +61,7 @@ def test_a_dry_run_prints_every_step_and_changes_nothing(automation: Automation)
         },
         "labels": ["dependencies", "urgent"],
         "manifest": "web/package-lock.json",
+        "new_branch": True,
         "package": "minimist",
         "title": "Bump minimist from 1.2.5 to 1.2.6",
     }
@@ -91,6 +93,34 @@ def test_a_dry_run_knows_about_a_fix_that_is_already_proposed(automation: Automa
     assert report["fixes"] == []
     assert "pull/100" in report["skipped"][0]["reason"]
     assert state(automation) == before
+
+
+def test_a_dry_run_says_when_only_the_pull_request_is_missing(automation: Automation) -> None:
+    automation.publish({"requirements.txt": "requests==2.28.0\n"}, payload())
+    automation.server.answers["POST", f"{ROOT}/pulls"] = Answer(403, {"message": "Not permitted"})
+    assert automation.start().code == 1
+    fix = automation.start("--dry-run").report["fixes"][0]
+    assert (fix["branch"], fix["new_branch"]) == ("dependabot/pip/requests", False)
+
+
+def test_a_dry_run_promises_exactly_what_a_real_run_does(automation: Automation) -> None:
+    old = "requests==2.28.0\n"
+    paths = ("a/requirements.txt", "a/constraints.txt", "b/requirements.txt", "c/requirements.txt")
+    alerts = [payload(manifest=path, number=number) for number, path in enumerate(paths, 1)]
+    automation.publish(npm_files() | dict.fromkeys(paths, old), minimist(), *alerts)
+    automation.tools.effects["npm"] = locks("1.2.6")
+    report = automation.start("--dry-run").report
+    promised = [
+        ({name: fix[name] for name in ("title", "body", "base")}, fix["branch"], fix["labels"])
+        for fix in report["fixes"]
+    ]
+    assert automation.start().code == 0
+    opened = [request.body for request in automation.server.writes if "title" in request.body]
+    assert promised == [
+        ({name: body[name] for name in ("title", "body", "base")}, body["head"], ["dependencies"])
+        for body in opened
+    ]
+    assert [entry["alerts"] for entry in report["skipped"]] == [[2], [4]]
 
 
 def test_the_report_is_only_json_and_cannot_give_orders_to_the_runner(

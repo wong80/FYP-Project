@@ -48,6 +48,12 @@ def test_a_missing_program_is_named(tmp_path: Path) -> None:
         run(["no-such-program", "--version"], tmp_path)
 
 
+def test_a_program_that_cannot_be_started_is_an_error(tmp_path: Path) -> None:
+    (tmp_path / "tool").write_text("not a program")
+    with pytest.raises(CommandError, match="tool cannot be started: Permission denied"):
+        run([str(tmp_path / "tool")], tmp_path)
+
+
 def test_output_is_not_translated(tmp_path: Path) -> None:
     script = r"import sys; sys.stdout.buffer.write(b'a\r\nb\xff')"
     output = run([sys.executable, "-c", script], tmp_path)

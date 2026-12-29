@@ -39,6 +39,12 @@ class Sandbox:
     def link(self, path: str, destination: str) -> None:
         (self._author / path).symlink_to(destination)
 
+    def merge(self, branch: str) -> None:
+        main = f"refs/heads/{self.default_branch}"
+        self.git(self.remote, "update-ref", main, f"refs/heads/{branch}")
+        self.git(self.remote, "branch", "--quiet", "-D", branch)
+        self.git(self._author, "pull", "--quiet", "--ff-only", "origin", self.default_branch)
+
     def check_out(self, *options: str) -> Path:
         self.git(self.remote.parent, "clone", "--quiet", *options, f"file://{self.remote}", "clone")
         return self.clone
