@@ -1,0 +1,91 @@
+import json
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from difflib import unified_diff
+from enum import StrEnum
+from typing import TextIO
+
+from tools.dependabot.plan import Target
+
+
+class Status(StrEnum):
+    OPENED = "opened"
+    PLANNED = "planned"
+    SKIPPED = "skipped"
+    ATTENTION = "needs attention"
+    FAILED = "failed"
+
+
+LEVELS = {Status.ATTENTION: "warning", Status.FAILED: "error"}
+
+
+@dataclass(frozen=True)
+class Outcome:
+    status: Status
+    alerts: tuple[int, ...]
+    detail: str
+    package: str | None = None
+    manifest: str | None = None
+    fix: Mapping[str, object] = field(default_factory=dict)
+
+    def __str__(self) -> str:
+        numbers = ", ".join(f"#{number}" for number in self.alerts)
+        subject = f"{self.package} in {self.manifest} " if self.package else ""
+        return f"{self.status}: {subject}(alert {numbers}): {self.detail}"
+
+
+def outcome(status: Status, target: Target, detail: str) -> Outcome:
+    numbers = tuple(alert.number for alert in target.alerts)
+    return Outcome(status, numbers, detail, target.package, target.manifest)
+
+
+class Log:
+    def __init__(self, stream: TextIO, *, annotate: bool) -> None:
+        self._stream = stream
+        self._annotate = annotate
+
+    def write(self, text: str, level: str | None = None) -> None:
+        visible = "".join(
+            letter if letter.isprintable() or letter == "\n" else " " for letter in text
+        ).replace("##[", "# #[")
+        if level and self._annotate:
+            message = visible.replace("%", "%25").replace("\n", "%0A")
+            self._stream.write(f"::{level}::{message}\n")
+        else:
+            self._stream.write(visible.replace("\n", "\n| ") + "\n")
+
+    def write_all(self, outcomes: Iterable[Outcome]) -> None:
+        for entry in outcomes:
+            self.write(str(entry), LEVELS.get(entry.status))
+
+
+def as_json(repository: str, outcomes: Iterable[Outcome]) -> str:
+    listed = list(outcomes)
+
+    def reasons(*wanted: Status) -> list[dict[str, object]]:
+        return [
+            {
+                "alerts": list(entry.alerts),
+                "manifest": entry.manifest,
+                "package": entry.package,
+                "reason": entry.detail,
+            }
+            for entry in listed
+            if entry.status in wanted
+        ]
+
+    report = {
+        "dry_run": True,
+        "failed": reasons(Status.FAILED),
+        "fixes": [entry.fix for entry in listed if entry.status == Status.PLANNED],
+        "repository": repository,
+        "skipped": reasons(Status.SKIPPED, Status.ATTENTION),
+    }
+    return json.dumps(report, indent=2, sort_keys=True).replace("##[", "\\u0023#[")
+
+
+def difference(path: str, old: str, new: str) -> str:
+    lines = unified_diff(
+        old.splitlines(keepends=True), new.splitlines(keepends=True), f"a/{path}", f"b/{path}"
+    )
+    return "".join(line if line.endswith("\n") else f"{line}\n" for line in lines)

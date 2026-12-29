@@ -147,11 +147,8 @@ def test_one_failing_alert_does_not_stop_the_others(automation: Automation) -> N
 
 
 def test_a_surprise_in_one_file_does_not_stop_the_others(automation: Automation) -> None:
-    automation.publish(
-        {"pyproject.toml": 'project = "not a table"\n', "requirements.txt": OLD},
-        payload("flask", "3.1.1", manifest="pyproject.toml", severity="critical", number=1),
-        payload(),
-    )
+    files = npm_files() | {"web/package-lock.json": '{"packages": {"node_modules/x": null}}'}
+    automation.publish(files, minimist(severity="critical", number=1), payload())
     result = automation.start()
     assert result.code == 1
     assert len(automation.server.pulls) == 1
