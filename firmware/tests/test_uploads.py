@@ -18,6 +18,7 @@ def logged_keys(report: Report) -> list[str]:
     return [row["epoch"] for row in report.readings if row["epoch"]]
 
 
+@pytest.mark.proves("ADR-0008")
 def test_the_key_is_the_reading_time_and_the_value_follows_the_contract(
     simulator: Simulator,
 ) -> None:
@@ -32,6 +33,7 @@ def test_the_key_is_the_reading_time_and_the_value_follows_the_contract(
         }
 
 
+@pytest.mark.proves("ADR-0008")
 @pytest.mark.parametrize("outage", OUTAGES)
 def test_readings_from_an_outage_arrive_later_oldest_first(
     simulator: Simulator, outage: str
@@ -59,6 +61,7 @@ def test_a_full_queue_drops_the_oldest_readings_and_counts_them(simulator: Simul
     assert "queue_full" in details
 
 
+@pytest.mark.proves("ADR-0008")
 def test_a_lost_reply_leads_to_a_retry_but_not_to_a_duplicate(simulator: Simulator) -> None:
     report = simulator.run("advance 3m\nserver loses_replies 2\nadvance 10m")
     assert Counter(upload["key"] for upload in report.uploads).most_common(1)[0][1] == 3
@@ -127,6 +130,7 @@ def test_without_an_account_the_device_only_logs(simulator: Simulator) -> None:
     assert len(report.readings) == 5
 
 
+@pytest.mark.proves("ADR-0008")
 @settings(deadline=None, max_examples=25)
 @given(
     st.lists(

@@ -10,6 +10,7 @@ def test_offline_readings_use_the_rtc(simulator: Simulator) -> None:
     assert report.readings[0]["timestamp"] == "2026-12-31T14:00:00+08:00"
 
 
+@pytest.mark.proves("ADR-0008")
 @pytest.mark.parametrize("fault", UNTRUSTED)
 def test_without_a_trusted_clock_rows_have_no_time_and_nothing_is_uploaded(
     simulator: Simulator, fault: str

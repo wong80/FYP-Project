@@ -91,6 +91,7 @@ def test_card_clock_and_screen_use_the_wired_pins(three_phase: Board) -> None:
     assert log.about("screen begin") == ["screen begin 60"]
 
 
+@pytest.mark.proves("ADR-0009")
 def test_a_minute_is_measured_uploaded_and_shown(three_phase: Board) -> None:
     log = three_phase.run(
         RTC_SET, METER_1, METER_2, METER_3, "network eduroam", "screen", seconds=60

@@ -3,6 +3,7 @@ import pytest
 from firmware.tests.simulation import Simulator
 
 
+@pytest.mark.proves("ADR-0009")
 def test_a_stalled_loop_restarts_the_device_and_loses_nothing(simulator: Simulator) -> None:
     report = simulator.run("advance 5m\nmeter 1 hangs 10m\nadvance 10m")
     assert [boot["reason"] for boot in report.of("boot")] == ["power_on", "task_watchdog"]

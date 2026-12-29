@@ -14,6 +14,7 @@ def logged_lines(report: Report) -> list[str]:
     return [line for content in report.card.values() for line in content.splitlines()]
 
 
+@pytest.mark.proves("ADR-0008")
 def test_readings_after_a_reboot_never_replace_older_ones(simulator: Simulator) -> None:
     report = simulator.run("advance 5m\nreboot power_on\nadvance 5m")
     assert len(report.uploads) >= 8
@@ -28,6 +29,7 @@ def test_nothing_on_the_card_disappears_after_a_reboot(simulator: Simulator) -> 
             assert after.startswith(before), path
 
 
+@pytest.mark.proves("ADR-0008")
 @pytest.mark.parametrize(
     "outage",
     ["wifi all down", "server refuses_password", "rtc missing", "screen missing"],
