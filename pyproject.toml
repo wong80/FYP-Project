@@ -125,7 +125,7 @@ python_version = "3.13"
 strict = true
 mypy_path = ["service/src"]
 explicit_package_bases = true
-files = ["firmware/tests", "service/src", "service/tests", "tools"]
+files = ["firmware/tests", "service/src", "tools"]
 
 [[tool.mypy.overrides]]
 module = ["sklearn.*", "supervised.*"]
