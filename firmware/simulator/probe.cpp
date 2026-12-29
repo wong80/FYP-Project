@@ -7,8 +7,10 @@
 #include <string>
 
 #include "json_line.h"
+#include "telemetry/bounded_queue.h"
 #include "telemetry/civil_time.h"
 #include "telemetry/json.h"
+#include "telemetry/minute_schedule.h"
 #include "telemetry/reading_format.h"
 
 namespace {
@@ -96,10 +98,35 @@ JsonLine answerHeaders(std::istream&) {
       .text("events", telemetry::eventsHeader);
 }
 
+JsonLine answerSchedule(std::istream& in) {
+  telemetry::MinuteSchedule schedule;
+  std::vector<std::int64_t> due;
+  while (in >> std::ws && !in.eof()) due.push_back(schedule.isDue(readMoment(in)) ? 1 : 0);
+  return JsonLine().numbers("due", due);
+}
+
+JsonLine answerQueue(std::istream& in) {
+  telemetry::BoundedQueue<std::int64_t, 5> queue;
+  std::vector<std::int64_t> taken;
+  std::int64_t lost = 0;
+  for (std::string word; in >> word;) {
+    if (word != "take") {
+      if (!queue.push(std::stoll(word))) ++lost;
+    } else if (!queue.empty()) {
+      taken.push_back(queue.front());
+      queue.pop();
+    }
+  }
+  std::vector<std::int64_t> waiting;
+  for (; !queue.empty(); queue.pop()) waiting.push_back(queue.front());
+  return JsonLine().numbers("taken", taken).numbers("waiting", waiting).number("lost", lost);
+}
+
 const std::map<std::string, Answer> answers{
     {"timestamp", answerTimestamp}, {"epoch", answerEpoch},     {"valid", answerValid},
     {"reading", answerReading},     {"event", answerEvent},     {"json_text", answerJsonText},
-    {"find_text", answerFindText},  {"headers", answerHeaders},
+    {"find_text", answerFindText},  {"headers", answerHeaders}, {"schedule", answerSchedule},
+    {"queue", answerQueue},
 };
 
 }
