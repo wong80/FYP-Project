@@ -95,8 +95,8 @@ def not_locked(target: Target, lock: str) -> Skip:
 
 def not_declared(target: Target, path: str) -> Skip:
     return Skip(
-        f"{path} does not declare {target.package} in a form this tool can change, "
-        "so it is probably a transitive dependency"
+        f"{path} does not declare {target.package} in a form this tool can change; "
+        "it may be a transitive dependency"
     )
 
 

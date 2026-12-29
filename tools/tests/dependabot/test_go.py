@@ -67,6 +67,13 @@ def test_only_modules_the_project_requires_directly_are_raised(package: str) -> 
     assert "transitive" in outcome.reason
 
 
+def test_vendored_modules_are_copied_again() -> None:
+    tree = Tree(TREE | {"api/vendor/modules.txt": "## explicit\n"})
+    outcome = planned(plan(target(module("golang.org/x/text", "0.3.8")), tree))
+    assert outcome.commands[-1] == Command(("go", "mod", "vendor"), "api")
+    assert outcome.generated[-1] == "api/vendor"
+
+
 def test_a_replaced_module_needs_a_person() -> None:
     with pytest.raises(FixError, match="replace"):
         plan(target(module("github.com/forked/lib", "1.0.1")), TREE)
