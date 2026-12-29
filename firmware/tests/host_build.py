@@ -16,8 +16,21 @@ RUNTIME_CHECKS = (
 )
 
 
+OPTIMISE = ("-std=c++17", "-O2")
+
+
 class CompileError(RuntimeError):
     pass
+
+
+def run_compiler(arguments: Iterable[str], folder: Path | None = None) -> None:
+    command = [sys.executable, "-m", "ziglang", "c++", *OPTIMISE, *WARNINGS, *RUNTIME_CHECKS]
+    command += [f"-I{LIBRARY}", *arguments]
+    result = subprocess.run(
+        command, capture_output=True, text=True, check=False, timeout=900, cwd=folder
+    )
+    if result.returncode != 0:
+        raise CompileError(result.stderr)
 
 
 def library_sources() -> list[Path]:
@@ -36,16 +49,11 @@ def simulator_sources() -> list[Path]:
 def compile_cpp(sources: Iterable[Path], output: Path, *flags: str) -> Path:
     if sys.platform == "win32" and output.suffix == "":
         output = output.with_suffix(".exe")
-    command = [
-        *(sys.executable, "-m", "ziglang", "c++", "-std=c++17", "-O2"),
-        *WARNINGS,
-        *RUNTIME_CHECKS,
-        f"-I{LIBRARY}",
-        *flags,
-        *(str(source) for source in sources),
-        *("-o", str(output)),
-    ]
-    result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=900)
-    if result.returncode != 0:
-        raise CompileError(result.stderr)
+    run_compiler([*flags, *(str(source) for source in sources), "-o", str(output)])
     return output
+
+
+def compile_objects(sources: Iterable[Path], folder: Path, *flags: str) -> list[Path]:
+    folder.mkdir()
+    run_compiler([*flags, "-c", *(str(source) for source in sources)], folder)
+    return sorted(folder.iterdir())
