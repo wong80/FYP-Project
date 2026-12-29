@@ -6,8 +6,8 @@ from hypothesis import strategies as st
 from packaging.version import Version as Reference
 
 from tools.dependabot.versions import (
-    NotAVersion,
     Parse,
+    VersionError,
     next_limit,
     parse_python,
     parse_semantic,
@@ -98,7 +98,7 @@ def test_different_spellings_of_one_version_are_equal(
 @pytest.mark.parametrize("text", NOT_VERSIONS)
 @pytest.mark.parametrize("parse", [parse_python, parse_semantic])
 def test_anything_else_is_rejected(parse: Parse, text: str) -> None:
-    with pytest.raises(NotAVersion):
+    with pytest.raises(VersionError):
         parse(text)
 
 
@@ -151,7 +151,7 @@ def test_vulnerable_ranges_use_the_notation_of_the_alerts_api(
 
 @pytest.mark.parametrize("bounds", ["", "2.0.0", "~> 2.0", "< 2.0.0 || > 3", "< two"])
 def test_an_unknown_range_notation_is_an_error_and_not_a_guess(bounds: str) -> None:
-    with pytest.raises(NotAVersion):
+    with pytest.raises(VersionError):
         within(bounds, parse_semantic("1.0.0"), parse_semantic)
 
 
