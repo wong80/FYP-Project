@@ -1,10 +1,12 @@
 import argparse
+import json
 import subprocess
 import sys
 import tomllib
 from collections.abc import Collection, Sequence
 from fnmatch import fnmatch
 from pathlib import Path
+from typing import Any
 
 from tools.policy.comments import find_comments
 from tools.policy.docs import broken_links, missing_paths, unknown_commands
@@ -63,12 +65,26 @@ def check_repository(root: Path, paths: Collection[Path]) -> list[Finding]:
     ]
 
 
+def check_edit(root: Path, event: dict[str, Any]) -> int:
+    edited = Path(event["tool_input"]["file_path"])
+    paths = [path for path in repository_files(root) if root / path == edited]
+    found = sorted(set(check_files(root, paths)))
+    for finding in found:
+        sys.stderr.write(f"{finding}\n")
+    return 2 if found else 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m tools.policy")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("paths", nargs="*", type=Path, help="only check comments and secrets here")
+    parser.add_argument(
+        "--hook", action="store_true", help="check the file named by a Claude Code event on stdin"
+    )
     options = parser.parse_args(argv)
     root = options.root.resolve()
+    if options.hook:
+        return check_edit(root, json.load(sys.stdin))
     if options.paths:
         paths = options.paths
         found = check_files(root, paths)
