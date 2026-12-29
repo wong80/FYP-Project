@@ -16,8 +16,7 @@ LightGBM trains the live models. MLJAR stays available as the optional extra `ml
 Both trainers got the same rows and inputs in six windows. The result is under [LightGBM and MLJAR](../evidence.md#lightgbm-and-mljar). Repeat it with:
 
 ```bash
-uv sync --extra mljar
-uv run --no-sync poe evidence --with-mljar
+uv run --extra mljar poe evidence --with-mljar
 ```
 
 ## Consequences

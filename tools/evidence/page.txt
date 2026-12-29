@@ -39,7 +39,9 @@ $recent
 $late
 ## Why training hides some older readings
 
-A model that never saw a missing input reacts badly to the first one. So a share of the older inputs is hidden at random during training. "One reading missing" removes the value from two hours before the forecast hour. Each number is the mean of three random choices.
+A model that never saw a missing input reacts badly to the first one. So a share of the older inputs is hidden at random during training. "One reading missing" removes the value from two hours before the forecast hour. Each number is the mean of eight random choices, because a single one can be off by half a kilowatt.
+
+The service hides 10%. Between 5% and 20% the result hardly changes.
 
 $hidden
 ## LightGBM and MLJAR

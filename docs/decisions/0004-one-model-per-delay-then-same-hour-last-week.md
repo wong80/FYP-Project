@@ -17,7 +17,7 @@ The three latest readings are the most useful inputs, and also the first to be m
 ## Proof
 
 - [What happens when readings arrive late](../evidence.md#what-happens-when-readings-arrive-late) compares both approaches for delays of 0 to 6 hours. A model for the right delay keeps most of its advantage up to 2 hours. After that the gain is too small to rely on.
-- [Why training hides some older readings](../evidence.md#why-training-hides-some-older-readings) shows the effect of one missing reading.
+- [Why training hides some older readings](../evidence.md#why-training-hides-some-older-readings) shows the effect of one missing reading. The exact share matters little.
 
 ## Consequences
 

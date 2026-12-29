@@ -23,7 +23,7 @@ from chiller_forecast.domain.validation import History, Verdict, find_gaps, vali
 ON_TIME = 0
 LATEST_DELAY = 6
 HIDDEN_SHARES = (0.0, 0.05, 0.1, 0.2)
-SEEDS = (42, 43, 44)
+SEEDS = tuple(range(42, 50))
 MISSING_LAG = "lag_2h"
 MINUTE = "%Y-%m-%d %H:%M"
 
