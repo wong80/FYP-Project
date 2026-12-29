@@ -6,7 +6,7 @@ This page is generated. Don't edit it.
 |---|---|
 | `uv run poe evidence` | Measures everything except MLJAR again and rewrites this page. Takes about a minute. |
 | `uv run poe evidence --check` | Fails when a number moved by more than 2%. |
-| `uv run --extra mljar poe evidence --with-mljar` | Also repeats the MLJAR comparison, which takes several minutes. |
+| `uv run --extra mljar poe evidence --with-mljar` | Also repeats the MLJAR comparison, which takes about half an hour. |
 
 The exact numbers are in [evidence.json](evidence.json). Every power figure in the documentation must appear there or in `guardrails.yaml`, and a test checks this.
 
@@ -34,7 +34,7 @@ The notebooks used 30 inputs. The service adds the three latest readings.
 $recent
 ## What happens when readings arrive late
 
-"Trained for on time" is a model that learned as if every reading arrived on time. As soon as the newest reading is missing, it is far worse than repeating last week. A model trained for the delay keeps most of its advantage for two hours.
+"Trained for on time" is a model that learned as if every reading arrived on time. As soon as the newest reading is missing, it is far worse than repeating last week. A model trained for the delay stays clearly better than last week for two hours. After that the gain is too small to rely on.
 
 $late
 ## Why training hides some older readings
