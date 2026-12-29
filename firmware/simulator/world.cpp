@@ -187,8 +187,9 @@ void World::spend(milliseconds duration) {
 
 void World::applyStepsUntil(milliseconds time) {
   while (nextStep_ < steps_.size() && steps_[nextStep_].at <= time) {
-    const Step& step = steps_[nextStep_++];
+    const Step& step = steps_[nextStep_];
     moveTo(step.at);
+    ++nextStep_;
     apply(step.words);
   }
 }

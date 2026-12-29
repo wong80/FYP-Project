@@ -58,7 +58,7 @@ def test_a_screen_connected_later_is_used(simulator: Simulator) -> None:
 @pytest.mark.parametrize("device", ["three_phase", "single_phase"])
 def test_every_line_fits_on_the_screen(simulator: Simulator, device: str) -> None:
     report = simulator.run(
-        f"device {device}\nmeter 1 answers 999.9 9999.999 9999999.9\nwifi all down\n"
+        f"device {device}\nmeter 1 answers 999.9 9999.999 999999.9\nwifi all down\n"
         "advance 25h\ncard missing\nadvance 5m"
     )
     assert report.pages

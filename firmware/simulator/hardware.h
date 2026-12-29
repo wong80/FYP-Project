@@ -42,6 +42,7 @@ class FakeMeters : public telemetry::Meters {
  public:
   explicit FakeMeters(World& world) : world_(world) {}
   std::size_t count() const override { return world_.setup.phases; }
+  bool occupyConsolePort() const override { return world_.setup.phases == 3; }
   telemetry::RawMeasurement read(std::size_t index) override;
 
  private:

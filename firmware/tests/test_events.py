@@ -26,7 +26,7 @@ def test_events_wait_for_the_card_and_keep_their_time(simulator: Simulator) -> N
     )
     (lost,) = named(report, "network_down")
     assert lost["epoch"] == str(1_798_696_770 + 300)
-    assert [event["event"] for event in report.events][:2] == ["boot", "card_failed"]
+    assert [event["event"] for event in report.events][:3] == ["boot", "clock_set", "card_failed"]
 
 
 def test_waiting_events_are_bounded_and_the_loss_is_counted(simulator: Simulator) -> None:

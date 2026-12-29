@@ -48,6 +48,7 @@ class Meters {
  public:
   virtual ~Meters() = default;
   virtual std::size_t count() const = 0;
+  virtual bool occupyConsolePort() const = 0;
   virtual RawMeasurement read(std::size_t index) = 0;
 };
 
@@ -93,6 +94,10 @@ class HttpClient {
 struct ScreenPage {
   std::array<std::string, 3> large;
   std::array<std::string, 2> small;
+
+  bool operator==(const ScreenPage& other) const {
+    return large == other.large && small == other.small;
+  }
 };
 
 class Screen {

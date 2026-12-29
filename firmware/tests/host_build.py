@@ -37,7 +37,7 @@ def compile_cpp(sources: Iterable[Path], output: Path, *flags: str) -> Path:
     if sys.platform == "win32" and output.suffix == "":
         output = output.with_suffix(".exe")
     command = [
-        *(sys.executable, "-m", "ziglang", "c++", "-std=c++17"),
+        *(sys.executable, "-m", "ziglang", "c++", "-std=c++17", "-O2"),
         *WARNINGS,
         *RUNTIME_CHECKS,
         f"-I{LIBRARY}",

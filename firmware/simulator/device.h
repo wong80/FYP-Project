@@ -1,9 +1,9 @@
 #pragma once
 
-#include <cstdint>
 #include <string>
 
 #include "hardware.h"
+#include "telemetry/recorder.h"
 #include "world.h"
 
 namespace simulator {
@@ -12,22 +12,21 @@ class Device {
  public:
   explicit Device(World& world);
 
-  void start(const std::string& resetReason);
-  void pass();
+  void start(const std::string& resetReason) { recorder_.start(resetReason); }
+  void pass() { recorder_.pass(); }
 
  private:
-  std::string signIn();
-
-  World& world_;
+  FakeSteadyClock clock_;
   FakeRtc rtc_;
+  FakeNetworkTime networkTime_;
   FakeMeters meters_;
   FakeCard card_;
   FakeWifi wifi_;
   FakeHttp http_;
   FakeScreen screen_;
-  std::string token_;
-  int id_ = 0;
-  int firebaseId_ = 0;
+  FakeWatchdog watchdog_;
+  FakeConsole console_;
+  telemetry::Recorder recorder_;
 };
 
 }

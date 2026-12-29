@@ -26,7 +26,7 @@ def test_a_restart_never_gives_a_minute_a_second_reading(simulator: Simulator) -
 
 
 def test_minutes_without_power_are_not_made_up(simulator: Simulator) -> None:
-    report = simulator.run("advance 5m\npower_cut 1h\nadvance 5m")
+    report = simulator.run("advance 5m\npower_cut 1h\nadvance 65m")
     epochs = [int(row["epoch"]) for row in report.readings]
     gaps = [after - before for before, after in pairwise(epochs)]
     assert len(epochs) == 10
