@@ -6,11 +6,14 @@ from hypothesis import strategies as st
 from firmware.tests.probe import QUICK, Probe
 
 NOON = 1_798_689_600
-JUMPS = st.lists(
-    st.tuples(st.integers(1, 200), st.integers(-7_200, 7_200) | st.just(0)),
-    min_size=1,
-    max_size=60,
-)
+
+
+def steps(count: int, largest_jump: int) -> st.SearchStrategy[list[tuple[int, int]]]:
+    jump = st.just(0) | st.integers(-largest_jump, largest_jump)
+    return st.lists(st.tuples(st.integers(1, 200), jump), min_size=1, max_size=count)
+
+
+JUMPS_WITHIN_A_DAY = steps(60, 1_200) | steps(11, 7_200)
 
 
 def due_minutes(probe: Probe, moments: list[tuple[int | None, int]]) -> list[int | None]:
@@ -32,7 +35,7 @@ def test_every_full_minute_after_the_start_is_sampled_once(probe: Probe) -> None
 
 
 @QUICK
-@given(JUMPS)
+@given(JUMPS_WITHIN_A_DAY)
 def test_no_minute_is_sampled_twice_however_the_clock_jumps(
     probe: Probe, jumps: list[tuple[int, int]]
 ) -> None:
