@@ -59,7 +59,7 @@ cmd = "ruff format --check ."
 
 [tool.poe.tasks.lint]
 help = "Lint Python and check import boundaries"
-sequence = [{ cmd = "ruff check ." }, { cmd = "lint-imports" }]
+sequence = [{ cmd = "ruff check ." }, { cmd = "lint-imports --no-cache" }]
 
 [tool.poe.tasks.types]
 help = "Type-check the service and the tools"
@@ -136,3 +136,50 @@ files = ["firmware/tests", "service/src", "tools"]
 [[tool.mypy.overrides]]
 module = ["sklearn.*", "supervised.*"]
 ignore_missing_imports = true
+
+[tool.importlinter]
+root_packages = ["chiller_forecast", "tools"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Commands use jobs, jobs use adapters, adapters use the domain"
+type = "layers"
+layers = [
+    "chiller_forecast.cli",
+    "chiller_forecast.jobs",
+    "chiller_forecast.adapters",
+    "chiller_forecast.domain",
+    "chiller_forecast.config",
+]
+
+[[tool.importlinter.contracts]]
+name = "The domain only calculates: no network, database, settings or programs"
+type = "forbidden"
+source_modules = ["chiller_forecast.domain"]
+forbidden_modules = [
+    "google",
+    "lightgbm",
+    "logging",
+    "mlflow",
+    "openpyxl",
+    "os",
+    "psycopg",
+    "requests",
+    "socket",
+    "sqlite3",
+    "subprocess",
+    "supervised",
+    "urllib",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Every tool can be understood on its own"
+type = "independence"
+modules = ["tools.dependabot", "tools.evidence", "tools.mutants", "tools.policy"]
+
+[[tool.importlinter.contracts]]
+name = "The Dependabot and mutation tools do not need the service"
+type = "forbidden"
+source_modules = ["tools.dependabot", "tools.mutants"]
+forbidden_modules = ["chiller_forecast"]
