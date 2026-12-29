@@ -2,6 +2,7 @@ import json
 import os
 import socket
 import subprocess
+import time
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,16 +12,28 @@ import pandas as pd
 import pytest
 import requests
 
+from chiller_forecast.domain.clock import HOUR, now_local
+from chiller_forecast.domain.columns import TARGET
+from service.tests.support import make_readings
+
 pytestmark = pytest.mark.stack
 
 ROOT = Path(__file__).resolve().parents[3]
-DASHBOARD = ROOT / "deploy" / "grafana" / "dashboards" / "chiller-forecast.json"
+BOARD = json.loads(
+    (ROOT / "deploy" / "grafana" / "dashboards" / "chiller-forecast.json").read_text("utf-8")
+)
+PANELS = {panel["title"]: panel for panel in BOARD["panels"]}
 PASSWORDS = {
     "POSTGRES_PASSWORD": "p@ss:w/rd#1%25$x&y=z",
     "GRAFANA_DB_PASSWORD": "re@d:er/#2%",
     "GRAFANA_ADMIN_PASSWORD": "adm!n@3",
 }
 START, END = pd.Timestamp("2024-11-23"), pd.Timestamp("2024-12-08")
+MEASURED_TRAINING = """
+import resource, subprocess
+subprocess.run(["chiller", "train"], check=True)
+print(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)
+"""
 
 
 @dataclass(frozen=True)
@@ -46,10 +59,14 @@ class Stack:
         answer: dict[str, Any] = json.loads(result.stdout)
         return answer
 
-    def panel(self, panel: dict[str, Any]) -> list[dict[str, Any]]:
+    def database(self, statement: str) -> str:
+        psql = ("exec", "-T", "db", "psql", "-U", "chiller", "-tAc", statement)
+        return self.compose(*psql).stdout.strip()
+
+    def panel(self, title: str) -> list[dict[str, Any]]:
         queries = [
             target | {"rawSql": target["rawSql"].replace("$source", "building_meter")}
-            for target in panel["targets"]
+            for target in PANELS[title]["targets"]
         ]
         period = {
             "from": str(int(START.tz_localize("Asia/Kuala_Lumpur").timestamp() * 1000)),
@@ -60,9 +77,14 @@ class Stack:
         )
         results = response.json().get("results", {})
         errors = [result.get("error") for result in results.values() if result.get("error")]
-        assert response.status_code == 200, (panel["title"], response.text)
-        assert not errors, (panel["title"], errors)
+        assert response.status_code == 200, (title, response.text)
+        assert not errors, (title, errors)
         return [frame for result in results.values() for frame in result["frames"]]
+
+
+def rows_in(frame: dict[str, Any]) -> int:
+    columns = frame["data"]["values"]
+    return len(columns[0]) if columns else 0
 
 
 def free_port() -> int:
@@ -93,9 +115,31 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Stack]:
 
 @pytest.fixture(scope="module")
 def trained(stack: Stack) -> dict[str, Any]:
-    outcome = stack.chiller("train")
+    result = stack.compose("exec", "-T", "scheduler", "python", "-c", MEASURED_TRAINING)
+    answer, peak_kilobytes = result.stdout.splitlines()
     stack.chiller("replay", "--start", str(START.date()), "--end", str(END.date()))
-    return outcome
+    outcome: dict[str, Any] = json.loads(answer)
+    return outcome | {"peak_bytes": int(peak_kilobytes) * 1024}
+
+
+@pytest.fixture(scope="module")
+def recent(
+    stack: Stack, trained: dict[str, Any], tmp_path_factory: pytest.TempPathFactory
+) -> pd.DataFrame:
+    wait_for_a_new_hour_if_one_is_near()
+    start = now_local().floor(HOUR) - 24 * 15 * HOUR
+    readings = make_readings(24 * 15 + 1, start=str(start))
+    export = tmp_path_factory.mktemp("export") / "recent.xlsx"
+    readings.reset_index().to_excel(export, index=False)
+    stack.compose("cp", str(export), "scheduler:/recent.xlsx")
+    assert stack.chiller("ingest-excel", "/recent.xlsx")["clean"] == len(readings)
+    return readings
+
+
+def wait_for_a_new_hour_if_one_is_near() -> None:
+    left = (now_local().ceil(HOUR) - now_local()).total_seconds()
+    if left < 90:
+        time.sleep(left + 1)
 
 
 def test_the_history_is_loaded_on_the_first_start(stack: Stack) -> None:
@@ -128,15 +172,33 @@ def test_scoring_two_years_after_the_last_reading_invents_nothing(
 
 
 def test_every_panel_answers_an_anonymous_visitor(stack: Stack, trained: dict[str, Any]) -> None:
-    board = json.loads(DASHBOARD.read_text("utf-8"))
-    rows = {
-        panel["title"]: [len(frame["data"]["values"][0]) for frame in stack.panel(panel)]
-        for panel in board["panels"]
-    }
+    rows = {title: [rows_in(frame) for frame in stack.panel(title)] for title in PANELS}
     actual, *_, replay = rows["Actual and forecast power"]
     assert (actual, replay) == (337, 336)
     assert rows["Rolling 24-hour error"] == [336]
     assert rows["Quarantine to review"] == [13]
+
+
+def test_the_coming_hour_is_forecast_once_and_shown(stack: Stack, recent: pd.DataFrame) -> None:
+    issued = stack.chiller("score")
+    assert (issued["role"], issued["version"], issued["reason"]) == ("champion", "1", None)
+    assert issued["target"] == (recent.index[-1] + HOUR).isoformat()
+    assert stack.chiller("score")["reason"] == "already_issued"
+    [frame] = stack.panel("Next hour")
+    assert frame["data"]["values"] == [[pytest.approx(issued["predicted_kw"])]]
+
+
+@pytest.mark.proves("M4")
+def test_a_stopped_model_registry_does_not_stop_the_forecasts(
+    stack: Stack, recent: pd.DataFrame
+) -> None:
+    stack.database("DELETE FROM forecasts WHERE target_ts > now()")
+    stack.compose("stop", "--timeout", "3", "mlflow")
+    issued = stack.chiller("score")
+    stack.compose("up", "--detach", "--wait", "mlflow")
+    assert (issued["role"], issued["reason"]) == ("fallback", "registry_unavailable")
+    last_week = recent.index[-1] + HOUR - 24 * 7 * HOUR
+    assert issued["predicted_kw"] == pytest.approx(recent.loc[last_week, TARGET])
 
 
 def test_the_dashboard_opens_without_a_login(stack: Stack) -> None:
@@ -148,28 +210,41 @@ def test_the_dashboard_account_can_read_but_not_change_anything(stack: Stack) ->
     password = PASSWORDS["GRAFANA_DB_PASSWORD"]
     psql = ("exec", "-T", "-e", f"PGPASSWORD={password}", "db", "psql", "-h", "127.0.0.1")
     account = ("-U", "grafana_reader", "-d", "chiller", "-tAc")
-    count = stack.compose(*psql, *account, "SELECT count(*) FROM readings").stdout
-    assert count.strip() == "7809"
+    count = "SELECT count(*) FROM readings WHERE ts < '2025-01-01'"
+    assert stack.compose(*psql, *account, count).stdout.strip() == "7809"
     attempt = stack.compose(*psql, *account, "DELETE FROM readings", check=False)
     assert "permission denied" in attempt.stderr
 
 
-def test_the_schedule_is_accepted_and_jobs_run_as_an_ordinary_user(stack: Stack) -> None:
+def test_the_scheduler_runs_jobs_as_an_ordinary_user(stack: Stack) -> None:
     stack.compose("exec", "-T", "scheduler", "supercronic", "-test", "/app/crontab")
+    every_second = "echo '* * * * * * * chiller status' > /tmp/often"
+    watch = f"{every_second}; timeout 8 supercronic -passthrough-logs /tmp/often; true"
+    result = stack.compose("exec", "-T", "scheduler", "sh", "-c", watch)
+    assert json.loads(result.stdout.splitlines()[0])["champion"]["version"] == "1"
     user = stack.compose("exec", "-T", "scheduler", "id", "-u").stdout
     assert user.strip() == "10001"
 
 
 @pytest.mark.proves("T6")
 def test_training_stays_far_below_its_memory_limit(stack: Stack, trained: dict[str, Any]) -> None:
-    group = ("exec", "-T", "scheduler", "cat", "/sys/fs/cgroup/memory.peak")
-    limit = ("exec", "-T", "scheduler", "cat", "/sys/fs/cgroup/memory.max")
-    assert int(stack.compose(*group).stdout) < int(stack.compose(*limit).stdout) / 2
+    limit = json.loads(stack.compose("config", "--format", "json").stdout)
+    allowed = int(limit["services"]["scheduler"]["deploy"]["resources"]["limits"]["memory"])
+    assert trained["peak_bytes"] < allowed / 2
+
+
+def test_two_weeks_of_data_after_a_long_silence_train_no_model(
+    stack: Stack, recent: pd.DataFrame
+) -> None:
+    outcome = stack.chiller("train", "--force")
+    assert outcome["status"] == "skipped"
+    assert "clean hours before the holdout" in outcome["reason"]
 
 
 def test_the_model_registry_runs_no_job_workers_nobody_uses(stack: Stack) -> None:
-    group = ("exec", "-T", "mlflow", "cat", "/sys/fs/cgroup/memory.current")
-    assert int(stack.compose(*group).stdout) < 2**30
+    processes = stack.compose("top", "mlflow").stdout
+    assert "mlflow server" in processes
+    assert "job" not in processes
 
 
 def test_logs_show_no_crash_and_no_password(stack: Stack, trained: dict[str, Any]) -> None:

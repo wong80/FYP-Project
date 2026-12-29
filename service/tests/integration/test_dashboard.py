@@ -1,5 +1,6 @@
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -104,10 +105,9 @@ def test_the_next_hour_and_the_live_model_are_shown(filled: Database) -> None:
 
 @pytest.mark.proves("ADR-0011")
 def test_the_live_error_never_mixes_in_replayed_hours(filled: Database) -> None:
-    [[shown]] = ask(filled, "Live error")
-    assert shown["mae"] == pytest.approx((100 * 4 + 10 * 40) / 110)
-    [[replayed]] = ask(filled, "Replay error")
-    assert replayed["mae"] == pytest.approx(10)
+    [[shown]] = ask(filled, "Mean absolute error")
+    assert shown["Live"] == pytest.approx((100 * 4 + 10 * 40) / 110)
+    assert shown["Replay"] == pytest.approx(10)
 
 
 @pytest.mark.proves("ADR-0011")
@@ -162,18 +162,22 @@ def test_rows_waiting_for_review_are_counted_and_listed(filled: Database) -> Non
     assert ask(filled, "To review") == [[{"rows": 0}]]
 
 
-def test_times_have_no_fractions_that_would_push_other_columns_away(filled: Database) -> None:
+def test_times_are_short_enough_for_one_line(filled: Database) -> None:
     for title in ("Model events", "Ingest runs", "Quarantine to review"):
-        [rows] = ask(filled, title)
-        times = [value for row in rows for value in row.values() if hasattr(value, "microsecond")]
-        assert times
-        assert {time.microsecond for time in times} == {0}
+        [[row, *_]] = ask(filled, title)
+        times = {name for name, value in row.items() if isinstance(value, datetime)}
+        short = {
+            override["matcher"]["options"]
+            for override in PANELS[title]["fieldConfig"]["overrides"]
+            if {"id": "unit", "value": "time:YYYY-MM-DD HH:mm"} in override["properties"]
+        }
+        assert times == short
 
 
 def test_tile_titles_fit_and_a_link_shows_the_bundled_data() -> None:
     tiles = [panel for panel in PANELS.values() if panel["type"] == "stat"]
-    assert len(tiles) == 6
-    assert max(len(panel["title"]) for panel in tiles) <= 12
+    assert len(tiles) == 5
+    assert all(len(panel["title"]) <= 2.5 * panel["gridPos"]["w"] for panel in tiles)
     [link] = DASHBOARD["links"]
     period = parse_qs(urlsplit(link["url"]).query)
     assert period["from"] == ["2024-11-22T16:00:00.000Z"]
