@@ -9,6 +9,7 @@ def test_command_names_match_the_parser() -> None:
         "backtest",
         "ingest-excel",
         "ingest-firebase",
+        "ingest-sd-log",
         "migrate",
         "promote",
         "replay",
