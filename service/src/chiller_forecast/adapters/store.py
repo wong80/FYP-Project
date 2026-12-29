@@ -52,13 +52,11 @@ class Store:
     def add_readings(self, source: str, readings: pd.DataFrame) -> int:
         return self._insert("readings", list(READING_COLUMNS), source, "ts", _records(readings))
 
-    def rejected(
-        self, source: str, start: pd.Timestamp, end: pd.Timestamp, *, unreviewed_only: bool = False
-    ) -> pd.DataFrame:
+    def rejected(self, source: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
         rows = self._connection.execute(
             "SELECT ts, payload FROM quarantine WHERE source = %s AND ts >= %s AND ts < %s "
-            "AND NOT (reviewed AND %s) ORDER BY ts, id",
-            (source, _aware(start), _aware(end), unreviewed_only),
+            "ORDER BY ts, id",
+            (source, _aware(start), _aware(end)),
         ).fetchall()
         values = [[payload.get(name) for name in READING_COLUMNS] for _, payload in rows]
         return _readings([at for at, _ in rows], values)

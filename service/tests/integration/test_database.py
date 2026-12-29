@@ -162,17 +162,6 @@ def test_rejected_readings_keep_their_values_and_reasons(
     assert reasons == [("stuck_sensor", False), ("a;b", False), ("missing_value", False)]
 
 
-def test_reviewed_rows_can_be_left_out(database: Database, readings: pd.DataFrame) -> None:
-    start, end = readings.index[0], readings.index[-1]
-    with database.begin() as store:
-        store.add_rejected("esp32", readings.iloc[:2].assign(reason="x"), store.start_run("esp32"))
-    with psycopg.connect(database.url) as connection:
-        connection.execute("UPDATE quarantine SET reviewed = true WHERE id = 1")
-    with database.begin() as store:
-        assert len(store.rejected("esp32", start, end)) == 2
-        assert len(store.rejected("esp32", start, end, unreviewed_only=True)) == 1
-
-
 def test_flags_are_stored_once(database: Database, readings: pd.DataFrame) -> None:
     flags = pd.DataFrame({INDEX: readings.index[:2], "check": "spike", "detail": "robust z 9.9"})
     for _ in range(2):

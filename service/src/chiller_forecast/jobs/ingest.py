@@ -70,10 +70,8 @@ def _judge(
     if batch.empty:
         return IngestSummary(source, 0, 0, 0, 0, 0, 0)
     start, end = batch.index.min() - CONTEXT, batch.index.max() + HOUR
-    accepted = store.readings(source, start, end)
-    waiting = store.rejected(source, start, end, unreviewed_only=True)
-    fresh = unseen(batch, History(accepted, waiting))
-    history = History(accepted, store.rejected(source, start, end))
+    history = History(store.readings(source, start, end), store.rejected(source, start, end))
+    fresh = unseen(batch, history)
     verdict = validate(fresh, history=history, now=now, config=config)
     store.add_readings(source, verdict.clean)
     store.add_rejected(source, verdict.quarantine, run)
