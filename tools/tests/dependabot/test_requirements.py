@@ -136,11 +136,9 @@ clause = st.one_of(
 def test_the_new_range_accepts_the_patched_version_and_nothing_older(
     clauses: str, patched: str
 ) -> None:
-    try:
-        raised = raise_requirement(f"requests{clauses}", parse_python(patched))
-    except FixError as error:
-        assert "excludes" in str(error)
-        assume(False)
+    exclusions = ",".join(part for part in clauses.split(",") if part.startswith("!="))
+    assume(patched in SpecifierSet(exclusions))
+    raised = raise_requirement(f"requests{clauses}", parse_python(patched))
     old, new = SpecifierSet(clauses), SpecifierSet(raised.text.removeprefix("requests"))
     floor = parse_python(patched)
     untouched = raised.text == f"requests{clauses}"

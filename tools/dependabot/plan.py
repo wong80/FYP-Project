@@ -1,0 +1,2 @@
+class FixError(Exception):
+    pass
