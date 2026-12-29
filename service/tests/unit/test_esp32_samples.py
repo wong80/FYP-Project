@@ -104,3 +104,11 @@ def test_contract_sample_times_are_malaysian_local_time() -> None:
     old = json.loads((CONTRACTS / "legacy-three-phase.json").read_text(encoding="utf-8"))
     assert read_samples(new.values()).index[0] == pd.Timestamp("2026-12-31 14:00")
     assert read_samples(old).index[0] == pd.Timestamp("2025-02-01 09:05:03")
+
+
+def test_a_sample_at_the_start_of_the_running_hour_is_not_an_hour_yet() -> None:
+    config = CONFIG.model_copy(update={"min_samples_per_hour": 1})
+    result = hourly_readings(
+        read_samples(minutes(count=61)), config, pd.Timestamp("2026-03-02 10:00")
+    )
+    assert list(result.index) == [pd.Timestamp("2026-03-02 09:00")]

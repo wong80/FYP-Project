@@ -102,3 +102,28 @@ def test_replaying_many_hours_equals_forecasting_them_one_at_a_time(
         for at in targets
     ]
     pd.testing.assert_frame_equal(together, pd.concat(single), check_freq=False)
+
+
+def test_a_single_reading_is_enough_to_forecast_the_next_hour(readings: pd.DataFrame) -> None:
+    target = pd.DatetimeIndex([readings.index[1]])
+    result = forecast(
+        readings.iloc[:1], target, NewestReading(), publication_delay_hours=0, max_delay_hours=2
+    )
+    assert result["method"].tolist() == [MODEL]
+    assert result["predicted_kw"].tolist() == [readings[TARGET].iloc[0]]
+
+
+@pytest.mark.proves("ADR-0004")
+def test_the_limit_counts_even_for_a_model_that_knows_longer_delays(readings: pd.DataFrame) -> None:
+    target = pd.DatetimeIndex([readings.index[-1] + HOUR])
+    methods = [
+        forecast(
+            readings.iloc[: len(readings) - late],
+            target,
+            NewestReading(),
+            publication_delay_hours=0,
+            max_delay_hours=1,
+        )["method"].item()
+        for late in (0, 1, 2)
+    ]
+    assert methods == [MODEL, MODEL, NAIVE]

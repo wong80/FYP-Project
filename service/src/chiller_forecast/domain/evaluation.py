@@ -4,11 +4,13 @@ from dataclasses import asdict, dataclass
 import numpy as np
 import pandas as pd
 
+from chiller_forecast.domain.clock import is_weekend, is_working_hour
+
 SEGMENTS: dict[str, Callable[[pd.DatetimeIndex], np.ndarray]] = {
-    "working_hours": lambda index: np.asarray((index.hour >= 9) & (index.hour <= 22)),
-    "off_hours": lambda index: np.asarray((index.hour < 9) | (index.hour > 22)),
-    "weekday": lambda index: np.asarray(index.day_of_week < 5),
-    "weekend": lambda index: np.asarray(index.day_of_week >= 5),
+    "working_hours": is_working_hour,
+    "off_hours": lambda index: ~is_working_hour(index),
+    "weekday": lambda index: ~is_weekend(index),
+    "weekend": is_weekend,
 }
 
 

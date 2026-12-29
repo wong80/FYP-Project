@@ -236,7 +236,7 @@ def _spike_flags(
 ) -> pd.DataFrame:
     power = accepted[TARGET]
     index = pd.DatetimeIndex(power.index)
-    hour_of_week = np.asarray(index.day_of_week * 24 + index.hour)
+    hour_of_week = [index.day_of_week, index.hour]
     groups = power.groupby(hour_of_week)
     distance = power - groups.transform("median")
     spread = distance.abs().groupby(hour_of_week).transform("median") * NORMAL_DEVIATIONS_PER_MAD

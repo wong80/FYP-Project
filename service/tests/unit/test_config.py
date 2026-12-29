@@ -44,20 +44,38 @@ def test_an_empty_override_changes_nothing(tmp_path: Path) -> None:
         ("gates: {min_r2: high}", "min_r2"),
         ("gates: {min_r2: 1.5}", "min_r2"),
         ("validation: {phase_voltage_v: [270, 200]}", "phase_voltage_v"),
+        ("validation: {phase_voltage_v: [200, 200]}", "phase_voltage_v"),
         ("validation: {phase_voltage_v: [200]}", "phase_voltage_v"),
+        ("validation: {min_completeness: 1.5}", "min_completeness"),
         ("training: {holdout_hours: 0}", "holdout_hours"),
         ("training: {source: moon}", "moon"),
         ("training: {trainer: magic}", "trainer"),
         ("scoring: {max_delay_hours: 30}", "max_delay_hours"),
         ("sources: {building_meter: {publication_delay_hours: 3}}", "never be used"),
         ("training: {lightgbm: {num_leaves: 1}}", "num_leaves"),
-        ("training: {max_history_days: 30}", "max_history_days"),
+        ("training: {max_history_days: 97}", "at least 2352 hours"),
         ("- a list", "valid dictionary"),
     ],
 )
 def test_mistakes_are_named(tmp_path: Path, text: str, names: str) -> None:
     with pytest.raises(ValidationError, match=names):
         Guardrails.load(override(tmp_path, text))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "training: {max_history_days: 98}",
+        "sources: {building_meter: {publication_delay_hours: 2}}",
+    ],
+)
+def test_the_tightest_values_that_still_work_are_accepted(tmp_path: Path, text: str) -> None:
+    assert Guardrails.load(override(tmp_path, text)) != Guardrails.load()
+
+
+def test_values_cannot_change_while_a_job_runs() -> None:
+    with pytest.raises(ValidationError, match="frozen"):
+        Guardrails.load().training.source = "esp32"
 
 
 def test_unknown_source_is_an_error_that_lists_the_known_ones() -> None:
@@ -76,6 +94,7 @@ def test_settings_come_from_the_environment() -> None:
     )
     assert settings.database_url == "postgresql://u:p@h/d"
     assert settings.model_name == "chiller-power"
+    assert settings.mlflow_tracking_uri == "http://localhost:5000"
     assert settings.firebase is None
     assert settings.git_sha == "abc"
 

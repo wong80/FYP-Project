@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from chiller_forecast.domain.clock import HOUR
+from chiller_forecast.domain.clock import HOUR, is_weekend, is_working_hour
 from chiller_forecast.domain.columns import TARGET
 
 NOTEBOOK_FEATURES = (
@@ -52,10 +52,10 @@ PHASE_A_LAGS = {
     "activePowerA_lag2": ("activePowerA", 336),
     "currentA_lag2": ("currentA", 336),
 }
-LOOKBACK_HOURS = 336
+LOOKBACK_HOURS = max(TARGET_LAGS.values())
 
 
-def recent_lags(delay_hours: int = 0) -> dict[str, int]:
+def recent_lags(delay_hours: int) -> dict[str, int]:
     first = 1 + delay_hours
     return {f"lag_{hours}h": hours for hours in range(first, first + RECENT_READINGS)}
 
@@ -121,15 +121,13 @@ def _calendar(index: pd.DatetimeIndex) -> dict[str, pd.Series]:
         "dow_cos": np.cos(2 * np.pi * weekday / 7),
         "month_sin": np.sin(2 * np.pi * month / 12),
         "month_cos": np.cos(2 * np.pi * month / 12),
-        "is_weekend": (weekday >= 5).astype(int),
-        "is_working_hours": ((hour >= 9) & (hour <= 22)).astype(int),
+        "is_weekend": is_weekend(index).astype(int),
+        "is_working_hours": is_working_hour(index).astype(int),
     }
     return {name: pd.Series(np.asarray(column), index=index) for name, column in values.items()}
 
 
 def _hourly(readings: pd.DataFrame) -> pd.DataFrame:
-    if readings.empty:
-        return readings
     first, last = readings.index.min(), readings.index.max()
     return readings.reindex(pd.date_range(first, last, freq=HOUR, name=readings.index.name))
 

@@ -120,3 +120,71 @@ def test_metrics_that_cannot_be_computed_never_pass_a_gate() -> None:
 def test_no_gates_means_not_passed() -> None:
     assert not passed([])
     assert passed([Gate("G2", True, "")])
+
+
+def test_segments_split_the_day_and_the_week_where_the_building_does() -> None:
+    hours = pd.DatetimeIndex(
+        [
+            *("2024-03-08 08:00", "2024-03-08 09:00", "2024-03-08 22:00", "2024-03-08 23:00"),
+            *("2024-03-09 09:00", "2024-03-10 09:00", "2024-03-11 08:00"),
+        ]
+    )
+    actual = pd.Series(0.0, index=hours)
+    one_wrong_hour = [evaluate(actual, np.eye(7)[n], actual).segments for n in range(7)]
+    members = {
+        name: [n for n, segments in enumerate(one_wrong_hour) if segments[name] > 0]
+        for name in one_wrong_hour[0]
+    }
+    assert members == {
+        "working_hours": [1, 2, 4, 5],
+        "off_hours": [0, 3, 6],
+        "weekday": [0, 1, 2, 3, 6],
+        "weekend": [4, 5],
+    }
+
+
+def test_flat_metrics_name_every_segment() -> None:
+    flat = measure(5).flat()
+    assert {"mae", "r2", "bias", "mae_working_hours", "mae_off_hours", "mae_weekend"} <= set(flat)
+    assert all(isinstance(value, int | float) for value in flat.values())
+
+
+def exactly(**changes: float | dict[str, float]) -> Metrics:
+    usual = {
+        "rows": 336,
+        "mae": 8.0,
+        "rmse": 9.0,
+        "r2": 0.95,
+        "bias": 0.0,
+        "naive_mae": 20.0,
+        "mae_where_naive": 8.0,
+        "lowest": 1.0,
+        "highest": 300.0,
+        "segments": {"weekday": 8.0, "weekend": 8.0},
+    }
+    return Metrics(**(usual | changes))
+
+
+@pytest.mark.proves("G1", "G2", "G3", "G4", "G5", "G6")
+@pytest.mark.parametrize(
+    ("gate", "allowed", "refused"),
+    [
+        ("G1", {"mae": 8.0 * (1 - 0.02)}, {"mae": 7.85}),
+        ("G2", {"mae_where_naive": 16.0}, {"mae_where_naive": 16.01}),
+        ("G3", {"r2": 0.80}, {"r2": 0.799}),
+        (
+            "G4",
+            {"segments": {"weekday": 1.0, "weekend": 8.0 * 1.1}},
+            {"segments": {"weekday": 1.0, "weekend": 8.81}},
+        ),
+        ("G5", {"bias": -10.0}, {"bias": -10.01}),
+        ("G5", {"bias": 10.0}, {"bias": 10.01}),
+        ("G6", {"lowest": 0.0}, {"lowest": -0.01}),
+        ("G6", {"highest": 360.0}, {"highest": 360.1}),
+    ],
+)
+def test_a_model_exactly_at_a_limit_passes_and_one_beyond_it_does_not(
+    gate: str, allowed: dict, refused: dict
+) -> None:
+    assert verdicts(exactly(**allowed), exactly(), highest=300)[gate]
+    assert not verdicts(exactly(**refused), exactly(), highest=300)[gate]

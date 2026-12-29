@@ -5,13 +5,22 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from chiller_forecast.config import Guardrails, ValidationConfig
-from chiller_forecast.domain.columns import ENERGY, INDEX, REQUIRED, TARGET
+from chiller_forecast.domain.columns import (
+    ENERGY,
+    INDEX,
+    PHASE_CURRENTS,
+    PHASE_POWERS,
+    PHASE_VOLTAGES,
+    REQUIRED,
+    TARGET,
+)
 from chiller_forecast.domain.validation import (
     BatchRejectedError,
     History,
     Verdict,
     completeness,
     find_gaps,
+    unseen,
     validate,
 )
 from service.tests.support import make_readings, with_power
@@ -81,10 +90,28 @@ def test_unknown_columns_are_dropped_and_order_restored(readings: pd.DataFrame) 
     pd.testing.assert_frame_equal(check(shuffled).clean, readings)
 
 
-def test_an_empty_batch_is_fine(readings: pd.DataFrame) -> None:
-    verdict = check(readings.iloc[:0], before=readings)
+@pytest.mark.parametrize("stored", [0, 100])
+def test_an_empty_batch_is_fine(readings: pd.DataFrame, stored: int) -> None:
+    verdict = check(readings.iloc[:0], before=readings.iloc[:stored])
     assert verdict.clean.empty
     assert verdict.quarantine.empty
+
+
+@pytest.mark.proves("D1")
+def test_a_batch_with_rows_without_a_time_is_rejected(readings: pd.DataFrame) -> None:
+    times = readings.index.to_series()
+    times.iloc[3:5] = pd.NaT
+    with pytest.raises(BatchRejectedError, match="2 row"):
+        check(readings.set_axis(pd.DatetimeIndex(times)))
+
+
+@pytest.mark.parametrize("unit", ["s", "ms", "us", "ns"])
+def test_only_unknown_rows_are_judged_again(readings: pd.DataFrame, unit: str) -> None:
+    batch = readings.iloc[:10].set_axis(readings.index[:10].as_unit(unit))
+    accepted, rejected = readings.iloc[:4], readings.iloc[4:8].copy()
+    rejected.iloc[0, rejected.columns.get_loc("voltageA")] += 1
+    fresh = unseen(batch, History(accepted, rejected))
+    assert list(fresh.index) == list(readings.index[[4, 8, 9]])
 
 
 @pytest.mark.proves("D2")
@@ -97,6 +124,21 @@ def test_future_and_unaligned_timestamps_are_quarantined(readings: pd.DataFrame)
     late = [at for at, why in found.items() if "future_timestamp" in why]
     assert min(late) == now + HOUR
     assert len(late) == (frame.index > now).sum()
+
+
+@pytest.mark.proves("D2")
+@pytest.mark.parametrize(
+    ("at", "now", "reason"),
+    [
+        ("2024-03-04 10:00", "2024-03-04 09:55", None),
+        ("2024-03-04 10:00", "2024-03-04 09:54", "future_timestamp"),
+        ("2023-01-01 00:00", "2024-03-04 09:54", None),
+        ("2022-12-31 23:00", "2024-03-04 09:54", "implausibly_old_timestamp"),
+    ],
+)
+def test_the_accepted_period_has_exact_borders(at: str, now: str, reason: str | None) -> None:
+    verdict = check(make_readings(hours=1, start=at), now=pd.Timestamp(now))
+    assert list(verdict.quarantine["reason"]) == ([] if reason is None else [reason])
 
 
 @pytest.mark.proves("D2")
@@ -128,6 +170,8 @@ def test_repeated_rows_collapse_and_contradicting_rows_are_quarantined(
         ("currentB", -1.0, "current_out_of_range"),
         ("currentC", 5000.0, "current_out_of_range"),
         ("voltageC", np.nan, "missing_value"),
+        ("voltageA", np.inf, "missing_value"),
+        ("voltageB", -np.inf, "missing_value"),
         ("activePowerB", np.nan, "missing_value"),
     ],
 )
@@ -138,6 +182,33 @@ def test_values_outside_physical_limits_are_quarantined(
     at = readings.index[30]
     readings.loc[at, column] = value
     assert reason in reasons(check(readings))[at]
+
+
+@pytest.mark.proves("D3", "D4", "D5")
+@pytest.mark.parametrize(
+    ("allowed", "refused", "reason"),
+    [
+        ({"voltageA": 200.0}, {"voltageA": 199.9}, "phase_voltage_out_of_range"),
+        ({"voltageB": 270.0}, {"voltageB": 270.1}, "phase_voltage_out_of_range"),
+        ({"voltageL12": 350.0}, {"voltageL12": 349.9}, "line_voltage_out_of_range"),
+        ({"voltageL31": 470.0}, {"voltageL31": 470.1}, "line_voltage_out_of_range"),
+        ({"currentC": 2000.0}, {"currentC": 2000.1}, "current_out_of_range"),
+        ({TARGET: 152.0}, {TARGET: 152.1}, "phase_sum_mismatch"),
+        (
+            {"activePowerA": 105.0, TARGET: 205.0},
+            {"activePowerA": 105.1, TARGET: 205.1},
+            "power_exceeds_apparent",
+        ),
+    ],
+)
+def test_a_value_at_the_limit_passes_and_one_beyond_it_does_not(
+    allowed: dict[str, float], refused: dict[str, float], reason: str
+) -> None:
+    usual = dict.fromkeys(PHASE_VOLTAGES, 250.0) | dict.fromkeys(PHASE_CURRENTS, 400.0)
+    usual |= dict.fromkeys(PHASE_POWERS, 50.0) | {TARGET: 150.0}
+    frame = make_readings(hours=1).assign(**usual)
+    assert check(frame.assign(**allowed)).quarantine.empty
+    assert list(check(frame.assign(**refused)).quarantine["reason"]) == [reason]
 
 
 @pytest.mark.proves("D3")
@@ -194,6 +265,32 @@ def test_a_replaced_energy_meter_costs_one_reading_not_all_later_ones(
 
 
 @pytest.mark.proves("D6")
+def test_the_energy_counter_may_stand_still_while_the_chiller_is_off(
+    readings: pd.DataFrame,
+) -> None:
+    night = readings.index[100:112]
+    frame = with_power(readings, night, 0.0)
+    frame.loc[night, ENERGY] = frame[ENERGY].iloc[99]
+    assert check(frame).quarantine.empty
+
+
+@pytest.mark.proves("D6")
+@pytest.mark.parametrize(("extra", "flagged"), [(106.0, False), (106.5, True), (-101.0, False)])
+def test_the_energy_rate_tolerance_is_a_share_of_power_plus_a_constant(
+    extra: float, flagged: bool
+) -> None:
+    frame = make_readings(hours=24)
+    frame = with_power(with_power(frame, frame.index[::2], 100.0), frame.index[1::2], 102.0)
+    rises = np.full(24, 101.0)
+    rises[12] += extra
+    verdict = check(frame.assign(**{ENERGY: 1e6 + rises.cumsum()}))
+    assert list(verdict.flags.columns) == [INDEX, "check", "detail"]
+    assert list(verdict.flags[INDEX]) == ([frame.index[12]] if flagged else [])
+    if flagged:
+        assert verdict.flags["detail"].iloc[0] == "counter rose 207.5 kWh, mean power 101.0 kW"
+
+
+@pytest.mark.proves("D6")
 def test_energy_that_does_not_match_power_is_flagged_not_blocked(readings: pd.DataFrame) -> None:
     readings.iloc[60:, readings.columns.get_loc(ENERGY)] += 5_000
     verdict = check(readings)
@@ -246,6 +343,50 @@ def test_a_spike_is_flagged_for_review_and_kept(readings: pd.DataFrame) -> None:
     verdict = check(with_power(readings, pd.Index([at]), 900.0), config=config)
     assert at in verdict.clean.index
     assert at in set(verdict.flags.loc[verdict.flags["check"] == "spike", INDEX])
+
+
+def weekly(values: list[float], hour: int = 34) -> tuple[pd.DataFrame, pd.DatetimeIndex]:
+    frame = make_readings(hours=168 * len(values))
+    same_hour = frame.index[hour::168]
+    for at, kilowatts in zip(same_hour, values, strict=True):
+        frame = with_power(frame, pd.Index([at]), kilowatts)
+    return frame, same_hour
+
+
+def spikes(frame: pd.DataFrame, at: pd.Index) -> dict[pd.Timestamp, str]:
+    flags = check(frame).flags
+    chosen = flags[(flags["check"] == "spike") & flags[INDEX].isin(at)]
+    return dict(zip(chosen[INDEX], chosen["detail"], strict=True))
+
+
+@pytest.mark.proves("D8")
+def test_a_spike_is_measured_against_the_same_hour_of_other_weeks() -> None:
+    frame, same_hour = weekly([96.0, 98.0, 100.0, 102.0, 104.0, 200.0])
+    assert spikes(frame, same_hour) == {same_hour[5]: "robust z 22.3 for this hour of the week"}
+
+
+@pytest.mark.proves("D8")
+def test_an_unusually_low_reading_is_a_spike_too() -> None:
+    frame, same_hour = weekly([196.0, 198.0, 200.0, 202.0, 204.0, 100.0])
+    assert list(spikes(frame, same_hour)) == [same_hour[5]]
+
+
+@pytest.mark.proves("D8")
+def test_a_very_regular_hour_has_small_spikes() -> None:
+    frame, same_hour = weekly([99.8, 99.9, 100.0, 100.1, 100.2, 120.0])
+    assert list(spikes(frame, same_hour)) == [same_hour[5]]
+
+
+@pytest.mark.proves("D8")
+def test_three_weeks_are_too_few_to_call_something_a_spike() -> None:
+    values = [98.0, 100.0, 300.0]
+    assert spikes(*weekly(values)) == {}
+    assert len(spikes(*weekly([*values, 102.0]))) == 1
+
+
+@pytest.mark.proves("D8")
+def test_an_hour_that_is_usually_off_is_not_a_spike_when_on() -> None:
+    assert spikes(*weekly([0.0, 0.0, 0.0, 0.0, 0.0, 200.0])) == {}
 
 
 @pytest.mark.proves("D9")

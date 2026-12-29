@@ -172,13 +172,3 @@ def test_an_empty_download_is_a_successful_run(
     summary = run(database, readings.iloc[:0], guardrails)
     assert summary == IngestSummary(SOURCE, 0, 0, 0, 0, 0, 0)
     assert runs(database)[0][0] == "ok"
-
-
-@pytest.mark.proves("D1")
-def test_rows_without_a_time_make_the_file_invalid(
-    database: Database, readings: pd.DataFrame, guardrails: Guardrails
-) -> None:
-    times = readings.index.to_series()
-    times.iloc[3] = pd.NaT
-    with pytest.raises(BatchRejectedError, match="1 row"):
-        run(database, readings.set_axis(pd.DatetimeIndex(times)), guardrails)

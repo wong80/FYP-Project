@@ -148,3 +148,24 @@ def test_a_window_with_too_little_history_is_refused() -> None:
         readings.index, split, min_completeness=0.9, min_training_hours=CONFIG.min_training_hours
     )
     assert "384 clean hours" in str(problem)
+
+
+@pytest.mark.proves("D10")
+def test_a_window_exactly_as_complete_as_required_is_accepted() -> None:
+    index = pd.date_range("2024-01-01", periods=1400, freq="h")
+    split = Window(index[0], index[1000], index[-1] + HOUR)
+    exact = index.drop(index[500:600]).drop(index[1200:1240])
+    needed = {"min_completeness": 0.9, "min_training_hours": 900}
+    assert window_problem(exact, split, **needed) is None
+    assert "899 clean hours" in str(window_problem(exact.drop(index[0]), split, **needed))
+    needed["min_training_hours"] = 1
+    assert "training part" in str(window_problem(exact.drop(index[0]), split, **needed))
+    assert "holdout" in str(window_problem(exact.drop(index[1399]), split, **needed))
+
+
+def test_readings_after_the_holdout_do_not_change_the_judgement(readings: pd.DataFrame) -> None:
+    split = Window(readings.index[0], readings.index[300], readings.index[400])
+    limits = {"publication_delay_hours": 0, "max_delay_hours": 2}
+    assert examine(readings, split, None, **limits) == examine(
+        readings.iloc[:400], split, None, **limits
+    )

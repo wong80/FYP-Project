@@ -49,10 +49,11 @@ def forecast(
         },
         index=targets,
     )
-    usable = [] if model is None else [d for d in model.delays if d <= max_delay_hours]
-    for hours in usable:
+    if model is None:
+        return result
+    for hours in model.delays:
         rows = targets[(delay == hours).to_numpy()]
-        if model is not None and len(rows):
+        if hours <= max_delay_hours and len(rows):
             features = features_at(known, rows, hours)
             result.loc[rows, "predicted_kw"] = model.predict(features, hours)
             result.loc[rows, "method"] = MODEL

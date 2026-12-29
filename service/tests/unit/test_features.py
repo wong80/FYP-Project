@@ -176,19 +176,20 @@ def test_hiding_lags_is_repeatable_and_spares_what_must_stay(readings: pd.DataFr
 
 
 @pytest.mark.parametrize(
-    ("spoil", "error"),
+    ("spoil", "error", "message"),
     [
-        (lambda frame: frame.iloc[::-1], ValueError),
-        (lambda frame: pd.concat([frame, frame.iloc[:1]]), ValueError),
-        (lambda frame: frame.set_axis(frame.index + pd.Timedelta(minutes=20)), ValueError),
-        (lambda frame: frame.reset_index(drop=True), TypeError),
-        (lambda frame: frame.drop(columns=["currentA"]), KeyError),
+        (lambda frame: frame.iloc[::-1], ValueError, "sorted"),
+        (lambda frame: pd.concat([frame, frame.iloc[:1]]), ValueError, "unique"),
+        (lambda frame: frame.set_axis(frame.index + HOUR / 3), ValueError, "whole hours"),
+        (lambda frame: frame.reset_index(drop=True), TypeError, "time"),
+        (lambda frame: frame.drop(columns=["currentA"]), KeyError, "lack the columns"),
     ],
 )
 def test_malformed_readings_are_refused(
     readings: pd.DataFrame,
     spoil: Callable[[pd.DataFrame], pd.DataFrame],
     error: type[Exception],
+    message: str,
 ) -> None:
-    with pytest.raises(error):
+    with pytest.raises(error, match=message):
         build_features(spoil(readings))
