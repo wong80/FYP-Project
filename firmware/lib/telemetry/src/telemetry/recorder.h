@@ -55,7 +55,7 @@ class Recorder {
 
   Moment momentAt(Uptime now) const;
   Phases readMeters();
-  void recordReading(const Moment& moment);
+  void recordReading(const Moment& moment, Uptime now);
   void uploadNextReading(const Moment& moment, Uptime now);
   void settleUpload(UploadStep step, Uptime now);
   void noteUpload(bool works);

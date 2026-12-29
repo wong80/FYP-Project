@@ -17,6 +17,7 @@ class CardLog {
   explicit CardLog(LogStore& store) : store_(store) {}
 
   bool mountWhenDue(Uptime now);
+  bool mount(Uptime now);
   bool append(const LogFile& file, std::string_view row);
 
  private:
