@@ -78,6 +78,21 @@ def test_an_error_is_one_line_unless_details_are_asked_for(
     assert any(record.exc_info for record in caplog.records) == explained
 
 
+def test_an_error_nobody_expected_is_an_answer_too_and_its_details_are_logged(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def broken(app: cli.App) -> cli.Answer:
+        raise ZeroDivisionError("nobody thought of this")
+
+    monkeypatch.setitem(cli.COMMANDS, "status", broken)
+    assert cli.main(["status"]) == 1
+    answer = json.loads(capsys.readouterr().out)
+    assert answer == {"status": "failed", "error": "ZeroDivisionError: nobody thought of this"}
+    assert any(record.exc_info for record in caplog.records)
+
+
 def test_a_backtest_covers_six_windows_unless_told_otherwise() -> None:
     parser = cli.build_parser()
     assert parser.parse_args(["backtest", "export.xlsx"]).windows == 6

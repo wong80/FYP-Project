@@ -193,6 +193,23 @@ def test_failures_are_explained_on_one_line_with_exit_code_1(
     assert error in answer["error"]
 
 
+@pytest.mark.parametrize(
+    ("name", "content", "arguments"),
+    [
+        ("export.xls", bytes.fromhex("D0CF11E0A1B11AE1") + bytes(600), ["ingest-excel", "FILE"]),
+        ("half-copied.xlsx", b"PK\x03\x04" + bytes(600), ["ingest-excel", "FILE"]),
+        ("trial.yaml", b"training:\n\tauto_promote: true\n", ["--guardrails", "FILE", "status"]),
+    ],
+)
+def test_a_file_nobody_can_read_is_answered_like_any_other_failure(
+    shell: Shell, tmp_path: Path, name: str, content: bytes, arguments: list[str]
+) -> None:
+    shell("migrate")
+    (tmp_path / name).write_bytes(content)
+    code, answer = shell(*[name if word == "FILE" else word for word in arguments])
+    assert (code, answer["status"]) == (1, "failed")
+
+
 @pytest.mark.proves("ADR-0006")
 def test_a_guardrails_file_changes_the_packaged_values(
     shell: Shell, workbook: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
