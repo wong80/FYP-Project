@@ -1,0 +1,51 @@
+import re
+import tomllib
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SETTINGS = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))
+DOCKERFILE = (ROOT / "service" / "Dockerfile").read_text("utf-8")
+TASKS = SETTINGS["tool"]["poe"]["tasks"]
+WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+
+
+def pinned_uv() -> str:
+    version = re.search(r"^FROM astral/uv:(\d+\.\d+\.\d+) AS uv$", DOCKERFILE, re.MULTILINE)
+    assert version is not None
+    return version[1]
+
+
+@pytest.mark.proves("ADR-0002")
+def test_ci_and_the_image_use_the_same_uv() -> None:
+    texts = {path.name: path.read_text("utf-8") for path in WORKFLOWS}
+    users = {name: text for name, text in texts.items() if "astral-sh/setup-uv@" in text}
+    assert "ci.yml" in users
+    for name, text in users.items():
+        steps = text.count("astral-sh/setup-uv@")
+        assert re.findall(r"^ +version: (\S+)$", text, re.MULTILINE) == [pinned_uv()] * steps, name
+
+
+@pytest.mark.proves("ADR-0002")
+def test_every_place_uses_the_same_python() -> None:
+    python = (ROOT / ".python-version").read_text("utf-8").strip()
+    assert SETTINGS["project"]["requires-python"] == f"=={python}.*"
+    images = re.findall(r"^FROM python:(\d+\.\d+)", DOCKERFILE, re.MULTILINE)
+    assert set(images) == {python}
+
+
+def commands(task: Any) -> Iterator[str]:
+    for step in task.get("sequence", [task]):
+        if isinstance(step, dict):
+            yield step["cmd"]
+
+
+@pytest.mark.proves("ADR-0002")
+@pytest.mark.parametrize("name", TASKS)
+def test_a_task_needs_no_shell_and_explains_itself(name: str) -> None:
+    assert TASKS[name]["help"]
+    for command in commands(TASKS[name]):
+        assert not re.search(r"[|;&<>`$]", command)
