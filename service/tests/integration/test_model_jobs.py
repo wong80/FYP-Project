@@ -10,6 +10,7 @@ import pandas as pd
 import psycopg
 import pytest
 
+from chiller_forecast.adapters.bundles import UnusableModelError
 from chiller_forecast.adapters.database import Database
 from chiller_forecast.adapters.registry import Registry, RegistryUnavailableError
 from chiller_forecast.config import Guardrails
@@ -76,6 +77,11 @@ def trained(
     database: Database, registry: Registry, guardrails: Guardrails, *, force: bool = False
 ) -> TrainOutcome:
     return train(database, registry, guardrails, git_sha="abc", force=force)
+
+
+def register_a_model_of_an_older_release(registry: Registry) -> None:
+    registry.client.create_registered_model(registry.model_name)
+    registry.client.create_model_version(registry.model_name, source="runs:/0/model")
 
 
 def lose_files(tmp_path: Path) -> None:
@@ -265,6 +271,19 @@ def test_promoting_and_rolling_back_are_recorded(
     assert newest["detail"] == {"reason": "worse at peak", "previous_champion": "2"}
 
 
+def test_a_model_that_cannot_be_used_never_replaces_the_live_one(
+    filled: Database, registry: Registry, guardrails: Guardrails
+) -> None:
+    register_a_model_of_an_older_release(registry)
+    trained(filled, registry, guardrails)
+    with pytest.raises(UnusableModelError, match="older release"):
+        promote(filled, registry, "1", reason="back to what we had")
+    champion = registry.champion()
+    assert champion is not None
+    assert champion.number == "2"
+    assert events(filled)[-1] == ("promoted", "2")
+
+
 def test_the_coming_hour_is_forecast_once(
     filled: Database, registry: Registry, guardrails: Guardrails, history: pd.DataFrame
 ) -> None:
@@ -362,6 +381,35 @@ def test_replaying_the_holdout_gives_exactly_the_error_the_gates_saw(
     again = replay(filled, registry, guardrails, history.index[HOURS - 24], history.index[HOURS])
     assert again.forecasts == 24
     assert len(forecasts(filled)) == 336
+
+
+def test_a_model_is_only_replayed_on_the_readings_it_was_made_for(
+    filled: Database, registry: Registry, guardrails: Guardrails, history: pd.DataFrame
+) -> None:
+    trained(filled, registry, guardrails)
+    add(filled, history.iloc[:HOURS] / 100, source="esp32")
+    esp32 = adjusted(guardrails, training={"source": "esp32"})
+    with pytest.raises(LookupError, match="building_meter, not on esp32"):
+        replay(filled, registry, esp32, history.index[HOURS - 48], history.index[HOURS])
+    assert forecasts(filled) == []
+
+
+@pytest.mark.parametrize("job", [replay, reproduce])
+def test_jobs_about_a_model_of_an_older_release_ask_for_a_new_one(
+    filled: Database,
+    registry: Registry,
+    guardrails: Guardrails,
+    history: pd.DataFrame,
+    job: Callable[..., Any],
+) -> None:
+    register_a_model_of_an_older_release(registry)
+    arguments = (
+        (filled, registry, guardrails, history.index[0], history.index[HOURS])
+        if job is replay
+        else (filled, registry)
+    )
+    with pytest.raises(UnusableModelError, match="train a new model"):
+        job(*arguments, version="1")
 
 
 @pytest.mark.proves("T2")
