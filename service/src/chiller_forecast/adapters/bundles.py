@@ -14,7 +14,7 @@ MANIFEST = "manifest.json"
 
 def save_bundle(bundle: Bundle, trainer: str, directory: Path) -> None:
     kind = model_kind(trainer)
-    directory.mkdir(parents=True)
+    directory.mkdir()
     for delay, model in bundle.models.items():
         folder = directory / _folder(delay)
         folder.mkdir()

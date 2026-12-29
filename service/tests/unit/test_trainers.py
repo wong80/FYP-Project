@@ -72,6 +72,13 @@ def test_the_settings_that_make_training_repeatable_are_stored_in_the_model(
     assert (stored["seed"], stored["num_threads"]) == ("42", "1")
 
 
+def test_training_and_predicting_print_nothing(
+    history: pd.DataFrame, capfd: pytest.CaptureFixture[str]
+) -> None:
+    predictions(fitted(history), history)
+    assert capfd.readouterr() == ("", "")
+
+
 def test_a_model_learns_more_than_the_average(history: pd.DataFrame) -> None:
     rows = observed(build_features(history)).iloc[-336:]
     error = np.abs(rows["activePowerT"] - fitted(history).predict(rows, 0)).mean()
