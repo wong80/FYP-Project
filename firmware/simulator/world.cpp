@@ -87,6 +87,7 @@ void changeCard(World& world, const Words& words) {
     world.card.full = false;
   } else {
     world.card.present = isUp(state);
+    if (!world.card.present) world.card.mounted = false;
   }
 }
 
@@ -169,6 +170,7 @@ World::World(std::vector<Step> steps, std::filesystem::path folder, std::ostream
 void World::boot(const Reboot& cause) {
   watchdogDeadline_.reset();
   network.joined.reset();
+  card.mounted = false;
   spend(cause.poweredOff);
   bootedAt_ = now_;
   report("boot", [&](JsonLine& line) { line.text("reason", cause.reason); });

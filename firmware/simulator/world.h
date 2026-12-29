@@ -38,6 +38,7 @@ struct SimulatedRtc {
 
 struct SimulatedCard {
   bool present = true;
+  bool mounted = false;
   bool full = false;
   std::optional<std::size_t> tearsAfter;
 };

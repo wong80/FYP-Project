@@ -62,6 +62,16 @@ def test_a_card_inserted_later_is_used_without_a_restart(simulator: Simulator) -
     assert missed <= 11
 
 
+@pytest.mark.parametrize(("removed_after", "missing"), [("5m", 0), ("325s", 1)])
+def test_a_short_removal_only_costs_the_readings_taken_without_the_card(
+    simulator: Simulator, removed_after: str, missing: int
+) -> None:
+    report = simulator.run(
+        f"advance {removed_after}\ncard missing\nadvance 10s\ncard present\nadvance 5m"
+    )
+    assert len(report.uploads) - len(report.readings) == missing
+
+
 @pytest.mark.parametrize("fault", ["card missing", "card full"])
 def test_readings_are_uploaded_while_the_card_fails(simulator: Simulator, fault: str) -> None:
     report = simulator.run(f"advance 5m\n{fault}\nadvance 10m")

@@ -57,18 +57,18 @@ telemetry::RawMeasurement FakeMeters::read(std::size_t index) {
 }
 
 bool FakeCard::mount() {
-  mounted_ = world_.card.present;
-  if (mounted_) std::filesystem::create_directories(world_.cardFolder);
-  return mounted_;
+  world_.card.mounted = world_.card.present;
+  if (world_.card.mounted) std::filesystem::create_directories(world_.cardFolder);
+  return world_.card.mounted;
 }
 
 std::optional<telemetry::FileEnd> FakeCard::end(const std::string& path) {
-  if (!usable()) return std::nullopt;
+  if (!world_.card.mounted) return std::nullopt;
   return telemetry::StdioLogStore::end(path);
 }
 
 bool FakeCard::append(const std::string& path, std::string_view text) {
-  if (!usable() || world_.card.full) return false;
+  if (!world_.card.mounted || world_.card.full) return false;
   if (const auto kept = std::exchange(world_.card.tearsAfter, std::nullopt)) {
     telemetry::StdioLogStore::append(path, text.substr(0, *kept));
     throw Reboot{"brownout"};

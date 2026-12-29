@@ -54,15 +54,12 @@ class FakeCard : public telemetry::StdioLogStore {
   explicit FakeCard(World& world)
       : telemetry::StdioLogStore(world.cardFolder.string()), world_(world) {}
   bool mount() override;
-  void unmount() override { mounted_ = false; }
+  void unmount() override { world_.card.mounted = false; }
   std::optional<telemetry::FileEnd> end(const std::string& path) override;
   bool append(const std::string& path, std::string_view text) override;
 
  private:
-  bool usable() const { return mounted_ && world_.card.present; }
-
   World& world_;
-  bool mounted_ = false;
 };
 
 class FakeWifi : public telemetry::WifiRadio {
