@@ -9,6 +9,7 @@
 #include "json_line.h"
 #include "telemetry/bounded_queue.h"
 #include "telemetry/civil_time.h"
+#include "telemetry/clock_registers.h"
 #include "telemetry/json.h"
 #include "telemetry/minute_schedule.h"
 #include "telemetry/queued_reading.h"
@@ -37,6 +38,28 @@ JsonLine answerEpoch(std::istream& in) {
 
 JsonLine answerValid(std::istream& in) {
   return JsonLine().flag("valid", telemetry::isValid(readTime(in)));
+}
+
+JsonLine answerClockRegisters(std::istream& in) {
+  std::ostringstream hex;
+  for (const int content : telemetry::registersFor(readTime(in))) {
+    hex << (hex.tellp() > 0 ? " " : "") << std::hex << content / 16 << content % 16;
+  }
+  return JsonLine().text("registers", hex.str());
+}
+
+JsonLine answerClockTime(std::istream& in) {
+  telemetry::ClockRegisters registers{};
+  for (auto& content : registers) {
+    int value = 0;
+    in >> std::hex >> value;
+    content = static_cast<std::uint8_t>(value);
+  }
+  const telemetry::CivilTime time = telemetry::timeFrom(registers);
+  std::ostringstream fields;
+  fields << time.year << ' ' << time.month << ' ' << time.day << ' ' << time.hour << ' '
+         << time.minute << ' ' << time.second;
+  return JsonLine().text("time", fields.str()).flag("valid", telemetry::isValid(time));
 }
 
 telemetry::Moment readMoment(std::istream& in) {
@@ -138,6 +161,8 @@ const std::map<std::string, Answer> answers{
     {"timestamp", answerTimestamp},
     {"epoch", answerEpoch},
     {"valid", answerValid},
+    {"clock_registers", answerClockRegisters},
+    {"clock_time", answerClockTime},
     {"reading", answerReading},
     {"event", answerEvent},
     {"json_text", answerJsonText},
