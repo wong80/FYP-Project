@@ -223,6 +223,17 @@ def test_requirement_lines_in_setup_cfg_are_raised() -> None:
     assert after(outcome, tree)["setup.cfg"] == text.replace("2.28", "2.32.4")
 
 
+@pytest.mark.parametrize("lock", ["poetry.lock", "pdm.lock"])
+@pytest.mark.parametrize("folder", ["", "backend/"])
+def test_projects_locked_by_another_tool_are_left_alone(folder: str, lock: str) -> None:
+    manifest = f"{folder}pyproject.toml"
+    project = '[project]\ndependencies = ["requests>=2.28,<3"]\n'
+    tree = Tree({manifest: project, f"{folder}{lock}": ""})
+    outcome = skipped(plan(target(alert(manifest=manifest)), tree))
+    assert f"{folder}{lock}" in outcome.reason
+    assert not outcome.fixed
+
+
 def test_the_highest_patched_version_of_all_alerts_is_used() -> None:
     tree = Tree({"requirements.txt": "requests==2.9.0\n"})
     alerts = (alert(patched="2.9.2", number=1), alert(patched="2.10.0", number=2))
