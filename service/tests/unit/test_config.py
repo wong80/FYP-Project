@@ -49,6 +49,8 @@ def test_an_empty_override_changes_nothing(tmp_path: Path) -> None:
         ("training: {source: moon}", "moon"),
         ("training: {trainer: magic}", "trainer"),
         ("scoring: {max_delay_hours: 30}", "max_delay_hours"),
+        ("sources: {building_meter: {publication_delay_hours: 3}}", "never be used"),
+        ("training: {lightgbm: {num_leaves: 1}}", "num_leaves"),
         ("training: {max_history_days: 30}", "max_history_days"),
         ("- a list", "valid dictionary"),
     ],

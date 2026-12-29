@@ -262,7 +262,36 @@ def test_gaps_are_reported_and_not_filled(readings: pd.DataFrame) -> None:
 @pytest.mark.proves("D9")
 def test_a_gap_since_the_last_stored_reading_counts() -> None:
     frame = make_readings(hours=48)
-    assert find_gaps(frame.iloc[:10].index, frame.iloc[15:].index)["missing_hours"].tolist() == [5]
+    arrived = frame.index[15:]
+    gaps = find_gaps(frame.index[:10].union(arrived), arrived)
+    assert gaps["missing_hours"].tolist() == [5]
+
+
+@pytest.mark.proves("D9")
+def test_a_gap_is_reported_once_when_the_reading_after_it_arrives() -> None:
+    index = make_readings(hours=48).index
+    stored = index.drop(index[10:16])
+    arrived = index[[13]]
+    gaps = find_gaps(stored.union(arrived), arrived)
+    assert gaps.to_dict("records") == [
+        {"gap_start": index[10], "gap_end": index[12], "missing_hours": 3}
+    ]
+
+
+def test_late_readings_are_judged_among_the_stored_ones(readings: pd.DataFrame) -> None:
+    frame = with_power(readings, readings.index[100:106], 123.456)
+    late = frame.index[[50, 102]]
+    batch = frame.loc[late].copy()
+    batch.loc[late[0], ENERGY] = frame[ENERGY].iloc[49] - 1
+    verdict = check(batch, before=frame.drop(late))
+    assert reasons(verdict) == {late[0]: {"energy_counter_decreased"}, late[1]: {"stuck_sensor"}}
+
+
+def test_a_corrected_reading_replaces_the_rejected_one(readings: pd.DataFrame) -> None:
+    at = readings.index[[100]]
+    wrong = readings.loc[at].assign(**{ENERGY: 9e9})
+    verdict = check(readings.loc[at], before=readings.iloc[:100], rejected=wrong)
+    assert verdict.quarantine.empty
 
 
 @pytest.mark.proves("D10")
