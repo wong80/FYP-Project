@@ -70,6 +70,7 @@ def _collect(
     config = guardrails.training
     previous = registry.newest()
     with database.begin() as store:
+        store.lock_readings(config.source)
         newest = store.newest_reading(config.source)
         if newest is None:
             return None, f"no readings from {config.source}"
@@ -118,7 +119,9 @@ def _train(
     gates = judge(metrics, rival, highest, guardrails.gates)
     record = _record(guardrails, data, by_delay, metrics, rival, gates, git_sha)
     version = registry.register(bundle, record)
-    return _decide(database, registry, guardrails, champion, version, metrics, gates)
+    with database.begin() as store:
+        store.lock(f"champion of {registry.model_name}")
+        return _decide(database, registry, guardrails, champion, version, metrics, gates)
 
 
 def _examine(data: TrainingData, model: Bundle, delay: int, guardrails: Guardrails) -> Metrics:
@@ -189,6 +192,8 @@ def _decide(
         status, reason = "rejected", f"failed {failed}"
     elif champion.version is not None and champion.bundle is None:
         reason = "passed every gate, but the champion could not be read for comparison"
+    elif find_champion(registry, config.source).version != champion.version:
+        reason = "passed every gate, but the champion changed during the training"
     elif (first and config.auto_promote_first_model) or (not first and config.auto_promote):
         status, reason = "promoted", "passed every gate"
     event = "rejected" if status == "rejected" else "trained"

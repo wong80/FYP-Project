@@ -23,6 +23,9 @@ class Store:
     def lock(self, name: str) -> None:
         self._connection.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (name,))
 
+    def lock_readings(self, source: str) -> None:
+        self.lock(f"ingest {source}")
+
     def clock(self) -> pd.Timestamp:
         return _local(self._value("SELECT now()"))
 

@@ -46,7 +46,7 @@ def ingest(
     try:
         batch = conform(load())
         with database.begin() as store:
-            store.lock(f"ingest {source}")
+            store.lock_readings(source)
             summary = _judge(store, source, run, batch, now, config)
             store.finish_run(run, "ok", _counts(summary))
     except Exception as error:

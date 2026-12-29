@@ -34,9 +34,10 @@ def score(
 ) -> ScoreOutcome:
     source = guardrails.training.source
     target = now.floor(HOUR) + HOUR
+    already_issued = ScoreOutcome(target, None, None, None, None, ALREADY_ISSUED)
     with database.begin() as store:
         if store.has_forecast(source, target):
-            return ScoreOutcome(target, None, None, None, None, ALREADY_ISSUED)
+            return already_issued
         readings = store.readings(source, target - LOOKBACK_HOURS * HOUR, target)
     champion = champion_or_problem(registry, source)
     number = None if champion.version is None else champion.version.number
@@ -46,6 +47,9 @@ def score(
         reason=_reasons(shown, champion.problem),
     )
     with database.begin() as store:
+        store.lock(f"score {source}")
+        if store.has_forecast(source, target):
+            return already_issued
         store.add_forecasts(source, shown[shown["method"] != NONE])
     if champion.problem != UNAVAILABLE:
         _shadow(database, registry, guardrails, readings, target)
