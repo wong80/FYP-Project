@@ -2,6 +2,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPOSITORY = Path(__file__).resolve().parents[2]
 
 
@@ -60,3 +62,29 @@ def test_checking_named_files_only_runs_the_fast_per_file_rules(tmp_path: Path) 
     assert result.returncode == 1
     assert "bad.py:1" in result.stdout
     assert "other.py" not in result.stdout
+
+
+@pytest.mark.proves("ADR-0001")
+def test_this_repository_follows_its_own_rules() -> None:
+    result = policy(REPOSITORY)
+    assert result.returncode == 0, result.stdout
+
+
+@pytest.mark.proves("ADR-0001")
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("docs/decisions/0001-a-decision.md", "# A decision\n\n- Status: accepted\n"),
+        ("docs/guardrails.md", "| D1 | A rule | enforced |\n"),
+        ("src/example.py", "x = 1  # a comment\n"),
+        ("README.md", "Run `poe nothing`.\n"),
+    ],
+)
+def test_breaking_a_rule_fails_the_command(tmp_path: Path, name: str, text: str) -> None:
+    make_repository(tmp_path)
+    path = tmp_path / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    result = policy(tmp_path)
+    assert result.returncode == 1, result.stdout
+    assert name.split("/")[0] in result.stdout
