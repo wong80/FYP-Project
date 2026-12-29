@@ -25,7 +25,8 @@ constexpr int noReply = -1;
 std::optional<telemetry::RtcReading> FakeRtc::read() {
   if (!world_.rtc.present) return std::nullopt;
   if (world_.rtc.garbled) return telemetry::RtcReading{{2165, 165, 165, 165, 165, 85}, false};
-  const std::int64_t shown = world_.trueEpoch() + world_.rtc.fastBySeconds;
+  const std::int64_t wrongBy = std::exchange(world_.rtc.nextAnswerWrongBySeconds, 0);
+  const std::int64_t shown = world_.trueEpoch() + world_.rtc.fastBySeconds + wrongBy;
   return telemetry::RtcReading{telemetry::malaysianTime(shown), world_.rtc.lostPower};
 }
 

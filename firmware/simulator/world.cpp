@@ -103,6 +103,8 @@ void changeRtc(World& world, const Words& words) {
     world.rtc.fastBySeconds = secondsIn(words.at(2));
   } else if (state == "slow") {
     world.rtc.fastBySeconds = -secondsIn(words.at(2));
+  } else if (state == "misread") {
+    world.rtc.nextAnswerWrongBySeconds = secondsIn(words.at(2));
   } else {
     world.rtc.present = isUp(state);
   }
