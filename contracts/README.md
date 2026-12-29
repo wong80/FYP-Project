@@ -22,6 +22,8 @@ Each reading is stored at `/UsersData/<uid>/readings/<key>`.
 
 The device appends every reading to `/readings.csv`, online or not. [sd-log.csv](samples/sd-log.csv) shows the header and three rows: a normal reading, one with a silent meter, and one taken before the clock was set. A row without a time is kept for diagnosis and is not imported.
 
+The first firmware wrote [legacy-sd-log.csv](samples/legacy-sd-log.csv) and started the file again at every boot. The service imports both formats.
+
 | Column | Unit |
 |---|---|
 | `epoch` | UTC epoch seconds |
