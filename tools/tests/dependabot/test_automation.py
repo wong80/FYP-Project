@@ -292,7 +292,21 @@ def test_nothing_to_fix_needs_no_git_and_no_further_requests(automation: Automat
     result = automation.start()
     assert result.code == 0
     assert [request.method for request in automation.server.received] == ["GET"]
-    assert "2 open alerts" in result.log
+    assert result.log == (
+        "2 open alerts: 0 to fix, 1 ignored (severity), 1 ignored (no patched version)\n"
+    )
+
+
+def test_the_summary_accounts_for_every_alert(automation: Automation) -> None:
+    automation.publish(
+        {"requirements.txt": OLD},
+        payload(),
+        payload("--hostile", number=8),
+        payload(severity="low", number=9),
+        payload(severity="medium", number=10),
+    )
+    log = automation.start("--dry-run").log
+    assert "4 open alerts: 1 to fix, 1 refused, 2 ignored (severity)\n" in log
 
 
 def test_the_wanted_severities_can_be_changed(automation: Automation) -> None:
