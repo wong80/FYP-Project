@@ -16,7 +16,7 @@ def policy(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
         [sys.executable, "-m", "tools.policy", "--root", str(root), *arguments],
         cwd=REPOSITORY,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
 
@@ -44,6 +44,16 @@ def test_findings_are_printed_as_locations_and_fail_the_command(tmp_path: Path) 
     assert "bad.py:1: comment in code: # why" in result.stdout
     assert "bad.md:1: broken link: gone.md" in result.stdout
     assert "bad.md:1: unknown poe task 'gone'" in result.stdout
+
+
+def test_findings_in_any_language_are_printed_on_windows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
+    make_repository(tmp_path)
+    (tmp_path / "bad.py").write_text("x = 1  # a → b\n", encoding="utf-8")
+    result = policy(tmp_path)
+    assert "bad.py:1: comment in code: # a → b" in result.stdout
 
 
 def test_ignored_and_deleted_files_are_skipped(tmp_path: Path) -> None:
