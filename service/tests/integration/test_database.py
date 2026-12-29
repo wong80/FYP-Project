@@ -155,7 +155,7 @@ def test_rejected_readings_keep_their_values_and_reasons(
     with database.begin() as store:
         pd.testing.assert_frame_equal(
             store.rejected("esp32", start, end),
-            readings.iloc[:3].assign(**rows[["voltageA"]]),
+            rows,
             check_freq=False,
         )
     reasons = query(database.url, "SELECT reason, reviewed FROM quarantine ORDER BY ts")

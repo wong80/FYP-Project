@@ -19,6 +19,7 @@ from chiller_forecast.domain.columns import (
 )
 
 FUTURE = "future_timestamp"
+CONTRADICTION = "conflicting_duplicate"
 NORMAL_DEVIATIONS_PER_MAD = 1.4826
 
 
@@ -44,8 +45,8 @@ class History:
         )
 
     def received(self) -> pd.DataFrame:
-        together = _stack(self.accepted, self.rejected).sort_index(kind="stable")
-        return together[~together.index.duplicated(keep="last")]
+        latest = self.rejected[~self.rejected.index.duplicated(keep="last")]
+        return _merged(latest[list(READING_COLUMNS)], self.accepted)
 
 
 @dataclass(frozen=True)
@@ -62,7 +63,13 @@ class Verdict:
 
 def unseen(batch: pd.DataFrame, history: History) -> pd.DataFrame:
     fresh = batch[~batch.index.isin(history.accepted.index)]
-    return fresh[~_row_hashes(fresh).isin(_row_hashes(history.rejected))]
+    contradicted = history.rejected["reason"] == CONTRADICTION
+    possible = fresh[~_known(fresh, history.rejected[~contradicted])]
+    hours = pd.DatetimeIndex(possible.index)
+    known = pd.Series(_known(possible, history.rejected[contradicted]))
+    versions = _row_hashes(possible).reset_index(drop=True).groupby(hours).transform("nunique")
+    same_contradiction = known.groupby(hours).transform("all") & (versions > 1)
+    return possible[~same_contradiction.to_numpy(dtype=bool)]
 
 
 def validate(
@@ -75,7 +82,7 @@ def validate(
     reasons = [";".join(names[row]) for row in failures[failed].to_numpy(dtype=bool)]
     quarantine = _stack(
         frame[failed].assign(reason=reasons),
-        conflicting.assign(reason="conflicting_duplicate"),
+        conflicting.assign(reason=CONTRADICTION),
     ).sort_index(kind="stable")
     clean = frame[~failed]
     accepted = _merged(history.accepted, clean)
@@ -119,6 +126,10 @@ def _merged(earlier: pd.DataFrame, frame: pd.DataFrame) -> pd.DataFrame:
 def _stack(*frames: pd.DataFrame) -> pd.DataFrame:
     filled = [frame for frame in frames if len(frame)]
     return pd.concat(filled) if filled else frames[0]
+
+
+def _known(frame: pd.DataFrame, earlier: pd.DataFrame) -> np.ndarray:
+    return _row_hashes(frame).isin(_row_hashes(earlier)).to_numpy(dtype=bool)
 
 
 def _row_hashes(frame: pd.DataFrame) -> pd.Series:

@@ -69,7 +69,9 @@ def _judge(
 ) -> IngestSummary:
     if batch.empty:
         return IngestSummary(source, 0, 0, 0, 0, 0, 0)
-    start, end = batch.index.min() - CONTEXT, batch.index.max() + HOUR
+    first, end = batch.index.min(), batch.index.max() + HOUR
+    previous = store.newest_reading(source, before=first)
+    start = first - CONTEXT if previous is None else min(first - CONTEXT, previous)
     history = History(store.readings(source, start, end), store.rejected(source, start, end))
     fresh = unseen(batch, history)
     verdict = validate(fresh, history=history, now=now, config=config)

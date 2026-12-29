@@ -108,7 +108,7 @@ def test_a_batch_with_rows_without_a_time_is_rejected(readings: pd.DataFrame) ->
 @pytest.mark.parametrize("unit", ["s", "ms", "us", "ns"])
 def test_only_unknown_rows_are_judged_again(readings: pd.DataFrame, unit: str) -> None:
     batch = readings.iloc[:10].set_axis(readings.index[:10].as_unit(unit))
-    accepted, rejected = readings.iloc[:4], readings.iloc[4:8].copy()
+    accepted, rejected = readings.iloc[:4], readings.iloc[4:8].assign(reason="stuck_sensor")
     rejected.iloc[0, rejected.columns.get_loc("voltageA")] += 1
     fresh = unseen(batch, History(accepted, rejected))
     assert list(fresh.index) == list(readings.index[[4, 8, 9]])
