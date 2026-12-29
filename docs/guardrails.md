@@ -35,7 +35,7 @@ The model learns under the same conditions in which it will forecast.
 | T4 | A new training needs at least a week of new readings | Otherwise it is skipped | enforced |
 | T5 | The training window grows with the data up to `max_history_days` | Older readings drop out | enforced |
 | T6 | The training budget is fixed | A fixed plan instead of a time limit, and limits on CPU and memory | enforced |
-| T7 | A model can be rebuilt exactly | Data version, settings, seed, packages and commit are stored with it | enforced |
+| T7 | A model can be rebuilt exactly | Data version, settings, seed, packages and commit are stored with it, and [its inputs are the same on every computer](decisions/0013-every-computer-calculates-the-same-inputs.md) | enforced |
 | T8 | The model knows public holidays and the semester calendar | Extra inputs | planned |
 
 ## Gates
