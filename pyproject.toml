@@ -88,6 +88,10 @@ uses = { GIT_SHA = "commit-id" }
 help = "Make deliberate mistakes in a module and list those that the given tests miss"
 cmd = "python -m tools.mutants"
 
+[tool.poe.tasks.firmware-build]
+help = "Build the ESP32 firmware with the pinned PlatformIO; extra arguments go to pio run"
+cmd = "uvx --python 3.13 platformio@6.2.0 run --project-dir firmware"
+
 [tool.pytest.ini_options]
 testpaths = ["firmware/tests", "service/tests", "tools/tests"]
 pythonpath = [".", "service/src"]
@@ -116,7 +120,8 @@ select = ["A", "B", "BLE", "C4", "DTZ", "E", "F", "I", "N", "PERF", "PIE", "PT",
 python_version = "3.13"
 strict = true
 mypy_path = ["service/src"]
-files = ["service/src", "tools"]
+explicit_package_bases = true
+files = ["firmware/tests", "service/src", "service/tests", "tools"]
 
 [[tool.mypy.overrides]]
 module = ["sklearn.*", "supervised.*"]
