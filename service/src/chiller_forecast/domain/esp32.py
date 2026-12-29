@@ -16,6 +16,7 @@ FIELDS = {
 }
 LEGACY_TIME = "%d/%m/%Y %H:%M:%S"
 MALAYSIA = "+08:00"
+TIME_BETWEEN_SAMPLES = pd.Timedelta(minutes=1)
 
 
 def read_samples(records: Iterable[Mapping[str, Any] | None]) -> pd.DataFrame:
@@ -34,7 +35,10 @@ def samples_in(table: pd.DataFrame) -> pd.DataFrame:
 def hourly_readings(
     samples: pd.DataFrame, config: FirebaseConfig, now: pd.Timestamp
 ) -> pd.DataFrame:
-    complete = samples[samples.notna().all(axis=1) & (samples.index < now.floor(HOUR))]
+    arrived = samples[samples.index <= now]
+    times = pd.DatetimeIndex(arrived.index)
+    ended = min(now, times.max() + TIME_BETWEEN_SAMPLES).floor(HOUR)
+    complete = arrived[arrived.notna().all(axis=1) & (times < ended)]
     if complete.empty:
         return empty_readings()
     hours = complete.groupby(pd.DatetimeIndex(complete.index).floor(HOUR))
