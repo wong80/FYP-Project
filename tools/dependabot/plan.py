@@ -85,6 +85,14 @@ def already_fixed(target: Target, path: str) -> Skip:
     return Skip(f"{path} already has {target.package} {target.patched} or newer", fixed=True)
 
 
+def missing(path: str) -> Skip:
+    return Skip(f"{path} does not exist on the default branch")
+
+
+def not_locked(target: Target, lock: str) -> Skip:
+    return Skip(f"{lock} does not contain {target.package}", fixed=True)
+
+
 def not_declared(target: Target, path: str) -> Skip:
     return Skip(
         f"{path} does not declare {target.package} in a form this tool can change, "

@@ -1,6 +1,7 @@
 import re
 from dataclasses import dataclass
 
+from tools.dependabot.edits import Raised
 from tools.dependabot.plan import FixError
 from tools.dependabot.versions import Version, next_limit, parse_python
 
@@ -15,18 +16,6 @@ CLAUSE = re.compile(
 )
 RELEASE = re.compile(r"v?(?:\d+!)?\d+(?:\.\d+)*")
 FLOORS = ("===", "==", "~=", ">=", ">")
-
-
-@dataclass(frozen=True)
-class Raised:
-    old: str
-    text: str
-    before: str | None
-    lifted: bool = False
-
-    @property
-    def changed(self) -> bool:
-        return self.text != self.old
 
 
 @dataclass(frozen=True)

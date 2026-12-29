@@ -1,9 +1,10 @@
 import json
+from typing import Any
 
 import pytest
 
 from tools.dependabot.ecosystems.npm import plan, project_lock, raise_range
-from tools.dependabot.plan import Command, FixError
+from tools.dependabot.plan import Alert, Command, FixError
 from tools.dependabot.versions import parse_semantic
 from tools.tests.dependabot.samples import Tree, after, alert, planned, skipped, target
 
@@ -98,17 +99,17 @@ MANIFEST = """{
 }"""
 
 
-def minimist(manifest: str = "package.json", **changes: str) -> dict[str, str]:
-    return {"package": "minimist", "patched": "1.2.6", "ecosystem": "npm", "manifest": manifest} | (
-        changes
-    )
+def minimist(manifest: str = "package.json", **changes: Any) -> Alert:
+    fields: dict[str, Any] = {"package": "minimist", "patched": "1.2.6", "ecosystem": "npm"}
+    fields |= {"manifest": manifest} | changes
+    return alert(**fields)
 
 
 @pytest.mark.parametrize("ending", ["\n", "\r\n"])
 def test_only_the_versions_change_and_the_formatting_stays(ending: str) -> None:
     text = MANIFEST.replace("\n", ending)
     tree = Tree({"package.json": text})
-    outcome = planned(plan(target(alert(**minimist())), tree))
+    outcome = planned(plan(target(minimist()), tree))
     assert outcome.edits == {
         "package.json": text.replace('"minimist":"^1.2.5"', '"minimist":"^1.2.6"').replace(
             "~1.2.0", "~1.2.6"
@@ -120,7 +121,7 @@ def test_only_the_versions_change_and_the_formatting_stays(ending: str) -> None:
 @pytest.mark.parametrize("section", ["peerDependencies", "optionalDependencies"])
 def test_every_kind_of_dependency_is_raised(section: str) -> None:
     tree = Tree({"web/package.json": json.dumps({section: {"@scope/pkg": "1.0.0"}})})
-    scoped = alert(**minimist("web/package.json", package="@scope/pkg"))
+    scoped = minimist("web/package.json", package="@scope/pkg")
     assert json.loads(after(plan(target(scoped), tree), tree)["web/package.json"]) == {
         section: {"@scope/pkg": "1.2.6"}
     }
@@ -128,12 +129,12 @@ def test_every_kind_of_dependency_is_raised(section: str) -> None:
 
 def test_a_moved_range_is_explained_and_an_unusual_one_names_the_file() -> None:
     tree = Tree({"package.json": '{"dependencies": {"minimist": "^0.0.8"}}'})
-    assert "`^0.0.8`" in planned(plan(target(alert(**minimist())), tree)).notes[0]
+    assert "`^0.0.8`" in planned(plan(target(minimist()), tree)).notes[0]
     broken = Tree({"package.json": '{"dependencies": {"minimist": "latest"}}'})
     with pytest.raises(FixError, match=r"package\.json"):
-        plan(target(alert(**minimist())), broken)
+        plan(target(minimist()), broken)
     with pytest.raises(FixError, match=r"package\.json"):
-        plan(target(alert(**minimist())), Tree({"package.json": "{"}))
+        plan(target(minimist()), Tree({"package.json": "{"}))
 
 
 def lock(packages: dict[str, dict[str, object]], version: int = 3) -> str:
@@ -162,7 +163,7 @@ DIRECT = Tree(
 
 
 def test_a_locked_direct_dependency_changes_the_manifest_and_the_lock() -> None:
-    found = alert(**minimist("web/package-lock.json"))
+    found = minimist("web/package-lock.json")
     outcome = planned(plan(target(found), DIRECT))
     assert outcome.edits == {"web/package.json": '{"dependencies": {"minimist": "1.2.6"}}'}
     assert outcome.commands == (Command(update(), "web"),)
@@ -177,13 +178,11 @@ def test_a_transitive_dependency_needs_only_the_lock_file() -> None:
         "node_modules/not-minimist": {"version": "0.0.1"},
     }
     tree = Tree({"package.json": "{}", "package-lock.json": lock(packages, 2)})
-    old = alert(**minimist("package-lock.json", patched="0.2.1", vulnerable="< 0.2.1"))
+    old = minimist("package-lock.json", patched="0.2.1", vulnerable="< 0.2.1")
     outcome = planned(plan(target(old), tree))
     assert (outcome.edits, outcome.before) == ({}, "0.0.8")
     assert outcome.commands == (Command(update(version=2), "."),)
-    new = alert(
-        **minimist("package-lock.json", vulnerable=">= 1.0.0, < 1.2.6", relationship="transitive")
-    )
+    new = minimist("package-lock.json", vulnerable=">= 1.0.0, < 1.2.6", relationship="transitive")
     assert skipped(plan(target(new), tree)).fixed
 
 
@@ -193,18 +192,18 @@ def test_an_alias_is_found_by_the_name_of_the_real_package() -> None:
         "node_modules/minimist": {"name": "other", "version": "1.0.0"},
     }
     tree = Tree({"package-lock.json": lock(packages)})
-    assert planned(plan(target(alert(**minimist("package-lock.json"))), tree)).before == "1.2.5"
+    assert planned(plan(target(minimist("package-lock.json")), tree)).before == "1.2.5"
 
 
 def test_the_first_lock_file_format_is_understood_and_kept() -> None:
     nested = {"version": "0.5.5", "dependencies": {"minimist": {"version": "1.2.5"}}}
     text = json.dumps({"lockfileVersion": 1, "dependencies": {"mkdirp": nested}})
     tree = Tree({"package.json": "{}", "package-lock.json": text})
-    outcome = planned(plan(target(alert(**minimist("package-lock.json"))), tree))
+    outcome = planned(plan(target(minimist("package-lock.json")), tree))
     assert outcome.commands == (Command(update(version=1), "."),)
     git = {"minimist": {"version": "git+ssh://git@example.com/minimist.git#0123"}}
     tree = Tree({"package-lock.json": json.dumps({"lockfileVersion": 1, "dependencies": git})})
-    assert skipped(plan(target(alert(**minimist("package-lock.json"))), tree)).fixed
+    assert skipped(plan(target(minimist("package-lock.json")), tree)).fixed
 
 
 WORKSPACE = Tree(
@@ -224,7 +223,7 @@ WORKSPACE = Tree(
 
 
 def test_a_workspace_member_is_edited_and_locked_at_the_root() -> None:
-    found = target(alert(**minimist("packages/a/package.json")), manifest="package-lock.json")
+    found = target(minimist("packages/a/package.json"), manifest="package-lock.json")
     outcome = planned(plan(found, WORKSPACE))
     assert set(outcome.edits) == {"packages/a/package.json"}
     assert outcome.commands == (Command(update(), "."),)
@@ -253,7 +252,7 @@ def test_a_published_lock_file_wins_the_way_it_does_in_npm() -> None:
 def test_projects_locked_by_another_tool_are_left_alone(other: str) -> None:
     tree = Tree({"package.json": '{"dependencies": {"minimist": "1.2.5"}}', other: ""})
     for manifest in ("package.json", other):
-        assert other in skipped(plan(target(alert(**minimist(manifest))), tree)).reason
+        assert other in skipped(plan(target(minimist(manifest)), tree)).reason
 
 
 @pytest.mark.parametrize(
@@ -265,11 +264,11 @@ def test_projects_locked_by_another_tool_are_left_alone(other: str) -> None:
     ],
 )
 def test_nothing_to_do_is_a_skip_with_a_reason(tree: Tree, fixed: bool) -> None:
-    assert skipped(plan(target(alert(**minimist())), tree)).fixed == fixed
+    assert skipped(plan(target(minimist()), tree)).fixed == fixed
 
 
-def test_a_package_that_is_not_locked_is_skipped() -> None:
-    absent = alert(**minimist("web/package-lock.json", package="left-pad"))
+def test_a_package_that_is_not_locked_needs_nothing() -> None:
+    absent = minimist("web/package-lock.json", package="left-pad")
     outcome = skipped(plan(target(absent), DIRECT))
-    assert not outcome.fixed
+    assert outcome.fixed
     assert "left-pad" in outcome.reason

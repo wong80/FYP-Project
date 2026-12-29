@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from pathlib import PurePosixPath
 from typing import Any
 
-from tools.dependabot.ecosystems.pip import declarations
+from tools.dependabot.ecosystems.pip import raise_in
 from tools.dependabot.plan import (
     Command,
     Files,
@@ -14,6 +14,8 @@ from tools.dependabot.plan import (
     Target,
     already_fixed,
     beside,
+    missing,
+    not_locked,
 )
 from tools.dependabot.requirements import normalise
 
@@ -24,11 +26,11 @@ def plan(target: Target, files: Files) -> Plan | Skip:
     lock = target.manifest
     packages = _packages(lock, files)
     if packages is None:
-        return Skip(f"{lock} does not exist on the default branch")
+        return missing(lock)
     name = normalise(target.package)
     locked = [entry["version"] for entry in packages if entry["name"] == name]
     if not locked:
-        return Skip(f"{lock} does not contain {target.package}")
+        return not_locked(target, lock)
     parse = target.alerts[0].parse
     vulnerable = sorted(filter(target.affects, locked), key=parse)
     declared_in = [
@@ -36,9 +38,9 @@ def plan(target: Target, files: Files) -> Plan | Skip:
         for manifest in _manifests(lock, packages)
         for path in (manifest, beside(manifest, "constraints.txt"))
     ]
-    found = declarations(target, files, declared_in)
+    changes = raise_in(target, files, declared_in)
     reported = any(alert.manifest != lock for alert in target.alerts)
-    if not vulnerable and not (reported and found.edits):
+    if not vulnerable and not (reported and changes.edits):
         return already_fixed(target, lock)
     argv = ["uv", "lock", "--no-build"]
     for entry in packages:
@@ -48,11 +50,11 @@ def plan(target: Target, files: Files) -> Plan | Skip:
         newer = any(parse(version) > target.patched for version in locked)
         argv += ["--upgrade-package", f"{name}{'>=' if newer else '=='}{target.patched}"]
     return Plan(
-        before=vulnerable[0] if vulnerable else found.before,
-        edits=found.edits,
+        before=vulnerable[0] if vulnerable else changes.before,
+        edits=changes.edits,
         commands=(Command(tuple(argv), str(PurePosixPath(lock).parent)),),
         generated=(lock,),
-        notes=found.notes,
+        notes=changes.notes,
     )
 
 
