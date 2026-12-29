@@ -1,6 +1,5 @@
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
-from statistics import mean
 from string import Template
 from typing import Any
 
@@ -10,15 +9,15 @@ TEMPLATE = Path(__file__).with_name("page.txt")
 
 
 def render(evidence: Record) -> str:
-    windows = evidence["windows"]
+    windows, means = evidence["windows"], evidence["means"]
     return Template(TEMPLATE.read_text(encoding="utf-8")).substitute(
         dataset=_dataset(evidence["dataset"]),
         validation=_validation(evidence["validation"], evidence["dataset"]["rows"]),
-        accuracy=_accuracy(windows),
-        recent=_recent(windows),
-        late=_late(windows),
-        hidden=_hidden(windows),
-        trainers=_trainers(windows, evidence["mljar"]["windows"]),
+        accuracy=_accuracy(windows, means),
+        recent=_recent(windows, means),
+        late=_late(means),
+        hidden=_hidden(means),
+        trainers=_trainers(windows, means),
         first_hours=evidence["first_model"]["rows"],
         first_model=_first_model(evidence["first_model"]).removesuffix("\n"),
     )
@@ -59,9 +58,9 @@ def _validation(facts: Record, rows: int) -> str:
     )
 
 
-def _accuracy(windows: list[Record]) -> str:
+def _accuracy(windows: list[Record], means: Record) -> str:
     return _by_window(
-        windows,
+        [*windows, means],
         {
             "Same hour last week": lambda window: window["same_hour_last_week"],
             "Model": lambda window: window["own_model"]["0"],
@@ -71,9 +70,9 @@ def _accuracy(windows: list[Record]) -> str:
     )
 
 
-def _recent(windows: list[Record]) -> str:
+def _recent(windows: list[Record], means: Record) -> str:
     return _by_window(
-        windows,
+        [*windows, means],
         {
             "Same hour last week": lambda window: window["same_hour_last_week"],
             "Notebook inputs": lambda window: window["notebook_features"],
@@ -82,40 +81,34 @@ def _recent(windows: list[Record]) -> str:
     )
 
 
-def _late(windows: list[Record]) -> str:
-    naive = mean(window["same_hour_last_week"] for window in windows)
+def _late(means: Record) -> str:
     rows = [
         (
             "on time" if delay == "0" else f"{delay} h late",
-            f"{mean(window['on_time_model'][delay] for window in windows):.1f}",
-            f"{mean(window['own_model'][delay] for window in windows):.1f}",
-            f"{naive:.1f}",
+            f"{means['on_time_model'][delay]:.1f}",
+            f"{means['own_model'][delay]:.1f}",
+            f"{means['same_hour_last_week']:.1f}",
         )
-        for delay in windows[0]["own_model"]
+        for delay in means["own_model"]
     ]
     header = ["Newest reading", "Trained for on time", "Trained for this delay"]
     return _table([*header, "Same hour last week"], rows)
 
 
-def _hidden(windows: list[Record]) -> str:
+def _hidden(means: Record) -> str:
     rows = [
-        (
-            f"{float(share):.0%}",
-            f"{mean(window['hidden_lags'][share]['complete'] for window in windows):.1f}",
-            f"{mean(window['hidden_lags'][share]['one_missing'] for window in windows):.1f}",
-        )
-        for share in windows[0]["hidden_lags"]
+        (f"{float(share):.0%}", f"{errors['complete']:.1f}", f"{errors['one_missing']:.1f}")
+        for share, errors in means["hidden_lags"].items()
     ]
     return _table(["Hidden in training", "All readings present", "One reading missing"], rows)
 
 
-def _trainers(windows: list[Record], automl: list[Record]) -> str:
-    errors = {window["start"]: window["mae"] for window in automl}
+def _trainers(windows: list[Record], means: Record) -> str:
     return _by_window(
-        windows,
+        [*windows, means],
         {
             "LightGBM": lambda window: window["own_model"]["0"],
-            "MLJAR": lambda window: errors[window["start"]],
+            "MLJAR": lambda window: window["mljar"],
         },
     )
 
@@ -137,13 +130,12 @@ def _first_model(facts: Record) -> str:
     return _table(["Measure", "Value"], rows)
 
 
-def _by_window(windows: list[Record], columns: dict[str, Callable[[Record], float]]) -> str:
+def _by_window(records: list[Record], columns: dict[str, Callable[[Record], float]]) -> str:
     rows = [
-        (window["start"], *(f"{column(window):.1f}" for column in columns.values()))
-        for window in windows
+        (record.get("start", "Mean"), *(f"{column(record):.1f}" for column in columns.values()))
+        for record in records
     ]
-    means = [f"**{mean(map(column, windows)):.1f}**" for column in columns.values()]
-    return _table(["Window starts", *columns], [*rows, ("**Mean**", *means)])
+    return _table(["Window starts", *columns], rows)
 
 
 def _table(header: Sequence[str], rows: Iterable[Sequence[object]]) -> str:

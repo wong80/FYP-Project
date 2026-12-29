@@ -1,11 +1,12 @@
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
 
-from tools.evidence.__main__ import main
+from tools.evidence.__main__ import main, means
 from tools.evidence.compare import differences
 from tools.evidence.page import render
 
@@ -65,19 +66,30 @@ def test_counts_must_match_exactly() -> None:
     ]
 
 
+def test_means_have_the_shape_of_a_window() -> None:
+    first = {"start": "2024-11-23", "hours": 336, "naive": 20.0, "model": {"0": 15.0, "1": 17.0}}
+    second = {"start": "2024-11-09", "hours": 330, "naive": 16.0, "model": {"0": 12.0, "1": 18.0}}
+    assert means([first, second]) == {"naive": 18.0, "model": {"0": 13.5, "1": 17.5}}
+
+
+def measured_now() -> dict[str, Any]:
+    stored: dict[str, Any] = json.loads(STORED.read_text("utf-8"))
+    del stored["means"]
+    for window in stored["windows"]:
+        del window["mljar"]
+    return stored
+
+
 @pytest.fixture
 def folder(tmp_path: Path) -> Path:
-    stored = json.loads(STORED.read_text("utf-8"))
-    (tmp_path / "evidence.json").write_text(json.dumps(stored), encoding="utf-8")
+    (tmp_path / "evidence.json").write_bytes(STORED.read_bytes())
     return tmp_path
 
 
 def test_checking_accepts_the_same_numbers_and_writes_nothing(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    stored = json.loads(STORED.read_text("utf-8"))
-    fresh = {name: value for name, value in stored.items() if name != "mljar"}
-    monkeypatch.setattr("tools.evidence.__main__.measure", lambda: fresh)
+    monkeypatch.setattr("tools.evidence.__main__.measure", measured_now)
     assert main(["--check", "--folder", str(folder)]) == 0
     assert [path.name for path in folder.iterdir()] == ["evidence.json"]
 
@@ -85,20 +97,38 @@ def test_checking_accepts_the_same_numbers_and_writes_nothing(
 def test_checking_fails_when_a_number_moved(
     folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fresh = json.loads(STORED.read_text("utf-8"))
+    fresh = measured_now()
     fresh["dataset"]["rows"] = 1
     monkeypatch.setattr("tools.evidence.__main__.measure", lambda: fresh)
     assert main(["--check", "--folder", str(folder)]) == 1
     assert "dataset.rows: stored 7822, now 1" in capsys.readouterr().out
 
 
-def test_writing_keeps_the_slow_results_it_did_not_repeat(
+def test_writing_keeps_the_mljar_results_it_did_not_repeat(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    stored = json.loads(STORED.read_text("utf-8"))
-    fresh = {name: value for name, value in stored.items() if name != "mljar"}
-    monkeypatch.setattr("tools.evidence.__main__.measure", lambda: fresh)
+    monkeypatch.setattr("tools.evidence.__main__.measure", measured_now)
     assert main(["--folder", str(folder)]) == 0
-    written = json.loads((folder / "evidence.json").read_text("utf-8"))
-    assert written == stored
-    assert (folder / "evidence.md").read_text("utf-8") == render(stored)
+    assert (folder / "evidence.json").read_bytes() == STORED.read_bytes()
+    assert (folder / "evidence.md").read_bytes() == PAGE.read_bytes()
+
+
+def test_mljar_is_measured_again_on_request(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fresh = measured_now()
+    errors = {window["start"]: 50.0 for window in fresh["windows"]}
+    monkeypatch.setattr("tools.evidence.__main__.measure", lambda: fresh)
+    monkeypatch.setattr("tools.evidence.__main__.measure_mljar", lambda: errors)
+    assert main(["--with-mljar", "--folder", str(folder)]) == 0
+    assert json.loads((folder / "evidence.json").read_text("utf-8"))["means"]["mljar"] == 50.0
+
+
+def test_new_windows_need_a_new_mljar_result(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fresh = measured_now()
+    fresh["windows"][0]["start"] = "2025-01-01"
+    monkeypatch.setattr("tools.evidence.__main__.measure", lambda: fresh)
+    with pytest.raises(SystemExit):
+        main(["--folder", str(folder)])
+    assert "2025-01-01" in capsys.readouterr().err
+    assert (folder / "evidence.json").read_bytes() == STORED.read_bytes()

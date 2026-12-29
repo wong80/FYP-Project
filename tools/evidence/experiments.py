@@ -140,11 +140,8 @@ def examine_first_model(
     return metrics.flat() | {"gates": {gate.id: gate.passed for gate in gates}}
 
 
-def error_of_packaged_plan(
-    readings: pd.DataFrame, config: TrainingConfig, window: Window
-) -> dict[str, Any]:
-    error = _error(readings, window, _fit(readings, window, config, [ON_TIME]))
-    return {"start": str(window.holdout_start.date()), "mae": error}
+def error_of_packaged_plan(readings: pd.DataFrame, config: TrainingConfig, window: Window) -> float:
+    return _error(readings, window, _fit(readings, window, config, [ON_TIME]))
 
 
 def _hidden_lag_errors(

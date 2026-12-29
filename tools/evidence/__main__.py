@@ -7,6 +7,7 @@ from concurrent.futures import ProcessPoolExecutor
 from itertools import repeat
 from multiprocessing import get_context
 from pathlib import Path
+from statistics import mean
 from typing import Any
 
 from chiller_forecast.adapters.workbook import read_workbook
@@ -27,7 +28,6 @@ ROOT = Path(__file__).resolve().parents[2]
 DATASET = ROOT / "data" / "Combined.xlsx"
 WINDOWS = 6
 TOLERANCE = 0.02
-SLOW = "mljar"
 
 
 def measure() -> dict[str, Any]:
@@ -46,12 +46,25 @@ def measure() -> dict[str, Any]:
         }
 
 
-def measure_mljar() -> dict[str, Any]:
+def measure_mljar() -> dict[str, float]:
     guardrails, readings = Guardrails.load(), read_workbook(DATASET)
     clean = judge_readings(readings, guardrails).clean
-    plan = guardrails.training.model_copy(update={"trainer": SLOW})
-    windows = holdout_windows(clean, guardrails, WINDOWS)
-    return {"windows": [error_of_packaged_plan(clean, plan, window) for window in windows]}
+    plan = guardrails.training.model_copy(update={"trainer": "mljar"})
+    return {
+        str(window.holdout_start.date()): error_of_packaged_plan(clean, plan, window)
+        for window in holdout_windows(clean, guardrails, WINDOWS)
+    }
+
+
+def means(windows: list[dict[str, Any]]) -> dict[str, Any]:
+    averages: dict[str, Any] = {}
+    for name, value in windows[0].items():
+        values = [window[name] for window in windows]
+        if isinstance(value, dict):
+            averages[name] = means(values)
+        elif isinstance(value, float):
+            averages[name] = mean(values)
+    return averages
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -63,14 +76,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--folder", type=Path, default=ROOT / "docs")
     options = parser.parse_args(argv)
     path = options.folder / "evidence.json"
-    stored = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    fresh = measure() | ({SLOW: measure_mljar()} if options.with_mljar else {})
-    fresh = _rounded(fresh)
-    kept = {SLOW: stored[SLOW]} if SLOW in stored and SLOW not in fresh else {}
+    stored = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"windows": []}
+    earlier = {window["start"]: window["mljar"] for window in stored["windows"]}
+    fresh = measure()
+    automl = measure_mljar() if options.with_mljar else earlier
+    unknown = [window["start"] for window in fresh["windows"] if window["start"] not in automl]
+    if unknown:
+        parser.error(f"no MLJAR result for {', '.join(unknown)}; add --with-mljar")
+    windows = _rounded([window | {"mljar": automl[window["start"]]} for window in fresh["windows"]])
+    evidence = _rounded(fresh | {"windows": windows, "means": means(windows)})
     if options.check:
-        return _report(differences(stored, fresh | kept, tolerance=TOLERANCE))
-    _write(path, json.dumps(fresh | kept, indent=2) + "\n")
-    _write(path.with_suffix(".md"), render(fresh | kept))
+        return _report(differences(stored, evidence, tolerance=TOLERANCE))
+    _write(path, json.dumps(evidence, indent=2) + "\n")
+    _write(path.with_suffix(".md"), render(evidence))
     return 0
 
 
