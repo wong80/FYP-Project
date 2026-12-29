@@ -11,7 +11,7 @@ from chiller_forecast.domain.clock import HOUR
 from chiller_forecast.domain.columns import ENERGY, TARGET
 from chiller_forecast.domain.validation import BatchRejectedError
 from chiller_forecast.jobs.ingest import IngestSummary, ingest
-from service.tests.support import with_power
+from service.tests.support import make_readings, with_power
 
 SOURCE = "building_meter"
 LATER = pd.Timestamp("2030-01-01")
@@ -102,6 +102,45 @@ def test_corrected_values_are_accepted_without_a_review(
     assert run(database, wrong, guardrails).quarantined == 1
     assert run(database, readings, guardrails).clean == 1
     pd.testing.assert_frame_equal(stored(database), readings, check_freq=False)
+
+
+@pytest.mark.proves("D2")
+def test_a_corrected_export_settles_a_contradiction(
+    database: Database, readings: pd.DataFrame, guardrails: Guardrails
+) -> None:
+    at = readings.index[[40]]
+    other = readings.loc[at].assign(voltageA=lambda frame: frame.voltageA + 1)
+    third = readings.loc[at].assign(voltageA=lambda frame: frame.voltageA + 2)
+    contradicting = pd.concat([readings, other])
+    assert run(database, contradicting, guardrails).quarantined == 2
+    assert run(database, contradicting, guardrails).new == 0
+    assert run(database, pd.concat([readings, third]), guardrails).quarantined == 2
+    assert run(database, readings, guardrails).clean == 1
+    pd.testing.assert_frame_equal(stored(database), readings, check_freq=False)
+
+
+@pytest.mark.proves("D6")
+def test_later_readings_are_compared_with_the_corrected_one(
+    database: Database, readings: pd.DataFrame, guardrails: Guardrails
+) -> None:
+    wrong = readings.iloc[:101].copy()
+    wrong.loc[readings.index[100], ["voltageA", ENERGY]] = [0.0, 9_999_999.0]
+    assert run(database, wrong, guardrails).quarantined == 1
+    assert run(database, readings.iloc[:101], guardrails).clean == 1
+    assert run(database, readings.iloc[101:], guardrails).quarantined == 0
+
+
+@pytest.mark.proves("D6", "D9")
+def test_an_export_after_a_forgotten_month_is_compared_with_the_last_stored_reading(
+    database: Database, guardrails: Guardrails
+) -> None:
+    quarter = make_readings(24 * 90, start="2026-01-01")
+    january, march = quarter.loc["2026-01"], quarter.loc["2026-03"].copy()
+    march.iloc[0, march.columns.get_loc(ENERGY)] = january[ENERGY].iloc[-1] - 1
+    run(database, january, guardrails)
+    summary = run(database, march, guardrails)
+    assert quarantined(database) == [(1, "energy_counter_decreased")]
+    assert summary.gap_hours == 24 * 28 + 1
 
 
 def test_a_row_removed_from_the_quarantine_is_checked_again(
