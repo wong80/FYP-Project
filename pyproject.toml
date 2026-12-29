@@ -99,3 +99,7 @@ python_version = "3.13"
 strict = true
 mypy_path = ["service/src"]
 files = ["service/src", "tools"]
+
+[[tool.mypy.overrides]]
+module = ["sklearn.*", "supervised.*"]
+ignore_missing_imports = true

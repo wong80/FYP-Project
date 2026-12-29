@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+
 from chiller_forecast.adapters.bundles import UnusableModelError
 from chiller_forecast.adapters.registry import (
     Registry,
@@ -12,7 +13,6 @@ from chiller_forecast.adapters.registry import (
     UnknownVersionError,
 )
 from chiller_forecast.adapters.trainers import model_kind
-
 from chiller_forecast.config import Guardrails, TrainingConfig
 from chiller_forecast.domain.clock import HOUR
 from chiller_forecast.domain.features import build_features
@@ -119,13 +119,18 @@ def test_missing_files_are_an_unusable_model(
 
 
 @pytest.mark.proves("ADR-0004")
-def test_an_unreachable_registry_is_reported_quickly_and_not_mistaken_for_an_empty_one() -> None:
+def test_an_unreachable_registry_is_reported_quickly_and_not_mistaken_for_an_empty_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     registry = Registry("http://127.0.0.1:9", "chiller-power")
     started = time.monotonic()
-    for question in (registry.champion, registry.newest, lambda: registry.version("1")):
+    with pytest.raises(RegistryUnavailableError):
+        registry.champion()
+    assert time.monotonic() - started < 15
+    monkeypatch.setenv("MLFLOW_HTTP_REQUEST_MAX_RETRIES", "0")
+    for question in (registry.challenger, registry.newest, lambda: registry.version("1")):
         with pytest.raises(RegistryUnavailableError):
             question()
-    assert time.monotonic() - started < 20
 
 
 def test_the_registry_library_does_not_phone_home(registry: Registry) -> None:

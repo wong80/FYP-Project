@@ -19,7 +19,10 @@ MALAYSIA = "+08:00"
 
 
 def read_samples(records: Iterable[Mapping[str, Any] | None]) -> pd.DataFrame:
-    table = pd.DataFrame.from_records([record for record in records if record])
+    return samples_in(pd.DataFrame.from_records([record for record in records if record]))
+
+
+def samples_in(table: pd.DataFrame) -> pd.DataFrame:
     times = _local_times(table.get("timestamp", pd.Series(dtype=object)))
     values: pd.DataFrame = table.reindex(columns=list(FIELDS)).apply(pd.to_numeric, errors="coerce")
     samples = values.rename(columns=FIELDS).set_axis(pd.DatetimeIndex(times, name=INDEX))

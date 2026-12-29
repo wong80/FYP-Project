@@ -1,6 +1,8 @@
+from datetime import timedelta, timezone
+
 import pandas as pd
 
-LOCAL_ZONE = "Asia/Kuala_Lumpur"
+LOCAL_ZONE = timezone(timedelta(hours=8), "MYT")
 HOUR = pd.Timedelta(hours=1)
 WEEK = pd.Timedelta(days=7)
 

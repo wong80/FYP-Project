@@ -6,10 +6,10 @@ from uuid import uuid4
 
 import psycopg
 import pytest
-from chiller_forecast.adapters.database import Database
-from chiller_forecast.adapters.registry import Registry
 from psycopg import sql
 
+from chiller_forecast.adapters.database import Database
+from chiller_forecast.adapters.registry import Registry
 from chiller_forecast.config import Settings
 
 MODEL_NAME = "chiller-power"
@@ -21,11 +21,13 @@ def server_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     if external:
         yield external
         return
-    import pixeltable_pgserver
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("XDG_RUNTIME_DIR", str(tmp_path_factory.mktemp("run")))
+        import pixeltable_pgserver
 
-    server = pixeltable_pgserver.get_server(tmp_path_factory.mktemp("postgres"))
-    yield server.get_uri()
-    server.cleanup()
+        server = pixeltable_pgserver.get_server(tmp_path_factory.mktemp("postgres"))
+        yield server.get_uri()
+        server.cleanup()
 
 
 @pytest.fixture

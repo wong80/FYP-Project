@@ -4,9 +4,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+
 from chiller_forecast.adapters.bundles import UnusableModelError, load_bundle, save_bundle
 from chiller_forecast.adapters.trainers import ModelKind, model_kind
-
 from chiller_forecast.config import Guardrails, TrainingConfig
 from chiller_forecast.domain.features import build_features, feature_names, observed
 from chiller_forecast.domain.training import Bundle, Window, fit_bundle
@@ -42,7 +42,7 @@ def test_the_packaged_configuration_trains_with_lightgbm() -> None:
 
 
 @pytest.mark.proves("T7", "ADR-0005")
-@pytest.mark.parametrize("threads", [1, 3])
+@pytest.mark.parametrize("threads", [1, 2])
 def test_training_twice_gives_identical_models(history: pd.DataFrame, threads: int) -> None:
     engine = CONFIG.lightgbm.model_copy(update={"num_threads": threads})
     other = CONFIG.model_copy(update={"lightgbm": engine})
