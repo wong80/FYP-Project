@@ -7,6 +7,7 @@ from chiller_forecast.adapters.trainers import model_kind
 from chiller_forecast.config import Guardrails
 from chiller_forecast.domain.clock import HOUR
 from chiller_forecast.domain.training import Window, examine, fit_bundle, window_problem
+from chiller_forecast.domain.validation import History, validate
 
 
 @dataclass(frozen=True)
@@ -20,13 +21,23 @@ class BacktestWindow:
 def backtest(
     readings: pd.DataFrame, guardrails: Guardrails, *, windows: int, delays: Sequence[int]
 ) -> list[BacktestWindow]:
+    now = readings.index[-1] + HOUR
+    rules = guardrails.validation
+    clean = validate(readings, history=History.of(), now=now, config=rules).clean
+    return [
+        _test(clean, window, guardrails, delays)
+        for window in holdout_windows(clean, guardrails, windows)
+    ]
+
+
+def holdout_windows(readings: pd.DataFrame, guardrails: Guardrails, count: int) -> list[Window]:
     config = guardrails.training
     end = readings.index[-1] + HOUR
-    steps = [
+    windows = [
         Window.ending(end - number * config.holdout_hours * HOUR, readings.index[0], config)
-        for number in range(windows)
+        for number in range(count)
     ]
-    for number, window in enumerate(steps, start=1):
+    for number, window in enumerate(windows, start=1):
         problem = window_problem(
             readings.index,
             window,
@@ -35,7 +46,7 @@ def backtest(
         )
         if problem is not None:
             raise ValueError(f"window {number} cannot be tested: {problem}")
-    return [_test(readings, window, guardrails, delays) for window in steps]
+    return windows
 
 
 def _test(

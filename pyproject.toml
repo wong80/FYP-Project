@@ -92,6 +92,10 @@ uses = { GIT_SHA = "commit-id" }
 help = "Make deliberate mistakes in a module and list those that the given tests miss"
 cmd = "python -m tools.mutants"
 
+[tool.poe.tasks.evidence]
+help = "Measure every number that the documentation quotes; --check compares with the stored ones"
+cmd = "python -m tools.evidence"
+
 [tool.poe.tasks.firmware-build]
 help = "Build the ESP32 firmware with the pinned PlatformIO; extra arguments go to pio run"
 cmd = "uvx --python 3.13 platformio@6.2.0 run --project-dir firmware"
