@@ -11,9 +11,10 @@ from firmware.tests.contract import CARD_HEADER, CARD_ROWS, FIELDS, READING, sam
 from firmware.tests.probe import QUICK, Probe
 
 DECIMALS = {"voltage": 1, "current": 3, "power": 1}
+VOLTS = st.floats(min_value=0, max_value=6553.5, width=32)
 METER_VALUES = st.floats(min_value=0, max_value=100_000, width=32)
 ANY_VALUES = st.one_of(METER_VALUES, st.floats(width=32), st.just(math.nan))
-PHASE = st.tuples(METER_VALUES, METER_VALUES, METER_VALUES)
+PHASE = st.tuples(VOLTS, METER_VALUES, METER_VALUES)
 ODD_PHASE = st.tuples(ANY_VALUES, ANY_VALUES, ANY_VALUES)
 
 

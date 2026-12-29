@@ -4,8 +4,8 @@
 #include <optional>
 #include <string>
 
-#include "telemetry/measurement.h"
 #include "telemetry/ports.h"
+#include "telemetry/reading.h"
 
 namespace telemetry {
 
@@ -14,11 +14,6 @@ struct FirebaseAccount {
   std::string databaseUrl;
   std::string email;
   std::string password;
-};
-
-struct Reading {
-  std::int64_t epoch;
-  Phases phases;
 };
 
 enum class UploadStep { signedIn, stored, failed, refused };

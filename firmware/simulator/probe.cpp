@@ -11,6 +11,7 @@
 #include "telemetry/civil_time.h"
 #include "telemetry/json.h"
 #include "telemetry/minute_schedule.h"
+#include "telemetry/queued_reading.h"
 #include "telemetry/reading_format.h"
 
 namespace {
@@ -105,6 +106,17 @@ JsonLine answerSchedule(std::istream& in) {
   return JsonLine().numbers("due", due);
 }
 
+JsonLine answerQueuedReading(std::istream& in) {
+  const telemetry::Moment moment = readMoment(in);
+  const telemetry::Phases phases = readPhases(in);
+  const telemetry::Reading reading{*moment.epoch, phases};
+  const telemetry::Reading restored = telemetry::QueuedReading(reading).reading();
+  return JsonLine()
+      .text("before", telemetry::readingJson(reading.epoch, reading.phases))
+      .text("after", telemetry::readingJson(restored.epoch, restored.phases))
+      .number("bytes", sizeof(telemetry::QueuedReading));
+}
+
 JsonLine answerQueue(std::istream& in) {
   telemetry::BoundedQueue<std::int64_t, 5> queue;
   std::vector<std::int64_t> taken;
@@ -123,10 +135,17 @@ JsonLine answerQueue(std::istream& in) {
 }
 
 const std::map<std::string, Answer> answers{
-    {"timestamp", answerTimestamp}, {"epoch", answerEpoch},     {"valid", answerValid},
-    {"reading", answerReading},     {"event", answerEvent},     {"json_text", answerJsonText},
-    {"find_text", answerFindText},  {"headers", answerHeaders}, {"schedule", answerSchedule},
+    {"timestamp", answerTimestamp},
+    {"epoch", answerEpoch},
+    {"valid", answerValid},
+    {"reading", answerReading},
+    {"event", answerEvent},
+    {"json_text", answerJsonText},
+    {"find_text", answerFindText},
+    {"headers", answerHeaders},
+    {"schedule", answerSchedule},
     {"queue", answerQueue},
+    {"queued_reading", answerQueuedReading},
 };
 
 }
