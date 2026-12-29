@@ -3,7 +3,6 @@ from concurrent.futures import ThreadPoolExecutor
 import pandas as pd
 import psycopg
 import pytest
-from chiller_forecast.jobs.ingest import IngestSummary, ingest
 
 from chiller_forecast.adapters.database import Database
 from chiller_forecast.adapters.store import Store
@@ -11,6 +10,7 @@ from chiller_forecast.config import Guardrails
 from chiller_forecast.domain.clock import HOUR
 from chiller_forecast.domain.columns import ENERGY, TARGET
 from chiller_forecast.domain.validation import BatchRejectedError
+from chiller_forecast.jobs.ingest import IngestSummary, ingest
 from service.tests.support import with_power
 
 SOURCE = "building_meter"

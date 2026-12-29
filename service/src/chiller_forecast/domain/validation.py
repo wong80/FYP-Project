@@ -60,10 +60,15 @@ class Verdict:
         return int(self.gaps["missing_hours"].sum())
 
 
+def unseen(batch: pd.DataFrame, history: History) -> pd.DataFrame:
+    fresh = batch[~batch.index.isin(history.accepted.index)]
+    return fresh[~_row_hashes(fresh).isin(_row_hashes(history.rejected))]
+
+
 def validate(
     batch: pd.DataFrame, *, history: History, now: pd.Timestamp, config: ValidationConfig
 ) -> Verdict:
-    frame, conflicting = _split_duplicates(_conform(batch))
+    frame, conflicting = _split_duplicates(conform(batch))
     failures = _failures(frame, _merged(history.received(), frame), now, config)
     failed = failures.any(axis=1)
     names = failures.columns.to_numpy()
@@ -116,7 +121,11 @@ def _stack(*frames: pd.DataFrame) -> pd.DataFrame:
     return pd.concat(filled) if filled else frames[0]
 
 
-def _conform(batch: pd.DataFrame) -> pd.DataFrame:
+def _row_hashes(frame: pd.DataFrame) -> pd.Series:
+    return pd.util.hash_pandas_object(frame[list(READING_COLUMNS)].astype(float))
+
+
+def conform(batch: pd.DataFrame) -> pd.DataFrame:
     missing = [name for name in READING_COLUMNS if name not in batch.columns]
     if missing:
         raise BatchRejectedError(f"missing columns: {', '.join(missing)}")
@@ -124,6 +133,9 @@ def _conform(batch: pd.DataFrame) -> pd.DataFrame:
         raise BatchRejectedError("rows must be indexed by timestamps")
     if batch.index.tz is not None:
         raise BatchRejectedError("timestamps must be local time without a time zone")
+    if batch.index.hasnans:
+        without_time = int(np.isnat(batch.index.to_numpy()).sum())
+        raise BatchRejectedError(f"{without_time} row(s) have no timestamp")
     columns = {}
     for name in READING_COLUMNS:
         try:
