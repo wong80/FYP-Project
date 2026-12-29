@@ -6,6 +6,7 @@ from chiller_forecast.domain.columns import ENERGY, READING_COLUMNS, TARGET
 from chiller_forecast.domain.fingerprint import fingerprint
 
 INDEX = pd.date_range("2024-03-04", periods=3, freq="h")
+KNOWN = "b391d08114113da1208bd5bc5a315586aae39d02f45b6e2758380c7aad36e879"
 
 
 def readings(**changes: list[float]) -> pd.DataFrame:
