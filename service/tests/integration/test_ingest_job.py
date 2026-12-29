@@ -57,10 +57,12 @@ def test_good_rows_are_stored_and_bad_rows_kept_for_review(
     assert runs(database) == [("ok", received, received, received - 1, 1, 4, None, True)]
 
 
+@pytest.mark.parametrize("unit", ["s", "ms", "us", "ns"])
 def test_ingesting_the_same_file_again_changes_nothing(
-    database: Database, readings: pd.DataFrame, guardrails: Guardrails
+    database: Database, readings: pd.DataFrame, guardrails: Guardrails, unit: str
 ) -> None:
     readings.loc[readings.index[40], TARGET] += 50
+    readings = readings.set_axis(readings.index.as_unit(unit))
     run(database, readings, guardrails)
     before = stored(database)
     again = run(database, readings, guardrails)

@@ -1,6 +1,7 @@
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -48,12 +49,13 @@ def shell(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> Shell:
-    shutil.copy(registry_template, tmp_path / "mlflow.db")
+    registry = tmp_path / "mlflow.db"
+    shutil.copy(registry_template, registry)
     monkeypatch.chdir(tmp_path)
     for name in SETTINGS:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("DATABASE_URL", empty_database_url)
-    monkeypatch.setenv("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db")
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{registry.as_posix()}")
     return Shell(capsys)
 
 
@@ -127,7 +129,11 @@ def test_the_firebase_feed_continues_where_it_stopped(
 
     def minutes(first: pd.Timestamp, hours: int) -> dict[str, Any]:
         times = pd.date_range(first, periods=60 * hours, freq="min", tz="Asia/Kuala_Lumpur")
-        return {str(int(at.timestamp())): reading | {"timestamp": at.isoformat()} for at in times}
+        return {
+            str(int(at.timestamp())): reading
+            | {"timestamp": at.isoformat(), "power1": reading["power1"] * (1 - at.hour / 100)}
+            for at in times
+        }
 
     account = firebase.write_account(tmp_path / "key.json")
     monkeypatch.setenv("FIREBASE_DB_URL", firebase.url)
@@ -137,11 +143,11 @@ def test_the_firebase_feed_continues_where_it_stopped(
 
     firebase.readings = minutes(start, 60)
     code, first = shell("ingest-firebase")
-    assert (code, first["source"], first["received"], first["new"]) == (0, "esp32", 60, 60)
+    assert (code, first["source"], first["received"], first["clean"]) == (0, "esp32", 60, 60)
 
     firebase.readings |= minutes(start + 60 * HOUR, 5)
     code, second = shell("ingest-firebase")
-    assert (code, second["received"], second["new"]) == (0, 5 + 48 + 1, 5)
+    assert (code, second["received"], second["clean"]) == (0, 5 + 48 + 1, 5)
 
 
 def test_an_sd_card_fills_the_gap_an_outage_left(
@@ -165,7 +171,7 @@ def test_an_sd_card_fills_the_gap_an_outage_left(
     [
         ({"DATABASE_URL": ""}, ["status"], "DATABASE_URL"),
         ({"DATABASE_URL": "postgresql://127.0.0.1:9/x"}, ["migrate"], "OperationalError"),
-        ({"GUARDRAILS_PATH": "missing.yaml"}, ["migrate"], "missing.yaml"),
+        ({"GUARDRAILS_PATH": "missing.yaml"}, ["train"], "missing.yaml"),
         ({}, ["ingest-excel", "missing.xlsx"], "missing.xlsx"),
         ({}, ["promote", "7"], "no version 7"),
     ],
@@ -188,13 +194,16 @@ def test_failures_are_explained_on_one_line_with_exit_code_1(
 
 @pytest.mark.proves("ADR-0006")
 def test_a_guardrails_file_changes_the_packaged_values(
-    shell: Shell, workbook: Path, tmp_path: Path
+    shell: Shell, workbook: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    override = tmp_path / "strict.yaml"
-    override.write_text("gates: {min_r2: 0.99999}\n", encoding="utf-8")
+    strict, impossible = tmp_path / "strict.yaml", tmp_path / "impossible.yaml"
+    strict.write_text("gates: {min_r2: 0.99999}\n", encoding="utf-8")
+    impossible.write_text("training: {min_training_hours: 9999}\n", encoding="utf-8")
     shell("migrate")
     shell("ingest-excel", str(workbook))
-    code, outcome = shell("--guardrails", str(override), "train")
+    monkeypatch.setenv("GUARDRAILS_PATH", str(impossible))
+    assert "need 9999" in shell("train")[1]["reason"]
+    code, outcome = shell("--guardrails", str(strict), "train")
     assert (code, outcome["reason"]) == (3, "failed G3")
 
 
@@ -202,7 +211,7 @@ def test_the_installed_command_writes_logs_and_answers_to_different_streams(
     shell: Shell, workbook: Path
 ) -> None:
     shell("migrate")
-    chiller = shutil.which("chiller")
+    chiller = shutil.which("chiller", path=str(Path(sys.executable).parent))
     assert chiller is not None
     result = subprocess.run(
         [chiller, "ingest-excel", str(workbook)], capture_output=True, text=True, check=True

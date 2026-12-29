@@ -171,7 +171,6 @@ class Settings:
     mlflow_tracking_uri: str
     model_name: str
     git_sha: str
-    guardrails_file: Path | None
     firebase: FirebaseSettings | None
 
     @classmethod
@@ -179,13 +178,11 @@ class Settings:
         database_url = environment.get("DATABASE_URL")
         if not database_url:
             raise MissingSettingError("set DATABASE_URL to the Postgres connection string")
-        guardrails_file = environment.get("GUARDRAILS_PATH")
         return cls(
             database_url=database_url,
             mlflow_tracking_uri=environment.get("MLFLOW_TRACKING_URI") or "http://localhost:5000",
             model_name=environment.get("MODEL_NAME") or "chiller-power",
             git_sha=environment.get("GIT_SHA") or "unknown",
-            guardrails_file=Path(guardrails_file) if guardrails_file else None,
             firebase=_firebase_settings(environment),
         )
 

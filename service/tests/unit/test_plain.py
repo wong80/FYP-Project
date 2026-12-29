@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
 from chiller_forecast.domain.plain import to_plain
 
 

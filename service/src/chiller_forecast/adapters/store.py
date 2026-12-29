@@ -1,5 +1,4 @@
 import json
-import math
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any
@@ -11,6 +10,7 @@ from psycopg.rows import dict_row
 
 from chiller_forecast.domain.clock import LOCAL_ZONE
 from chiller_forecast.domain.columns import INDEX, READING_COLUMNS
+from chiller_forecast.domain.plain import to_plain
 
 COLUMNS = sql.SQL(", ").join(map(sql.Identifier, READING_COLUMNS))
 SHOWN_ROLES = ["champion", "fallback"]
@@ -127,7 +127,7 @@ class Store:
         self._connection.execute(
             "INSERT INTO model_events (event, model_name, model_version, detail) "
             "VALUES (%s, %s, %s, %s::jsonb)",
-            (event, model, version, json.dumps(_plain(detail))),
+            (event, model, version, json.dumps(to_plain(detail))),
         )
 
     def recent_events(self, limit: int) -> list[dict[str, Any]]:
@@ -184,7 +184,8 @@ class Store:
         if not records:
             return 0
         documents = [
-            _plain({"source": source, time_column: _aware(at), **values}) for at, values in records
+            to_plain({"source": source, time_column: _aware(at), **values})
+            for at, values in records
         ]
         names = sql.SQL(", ").join(map(sql.Identifier, ["source", time_column, *columns]))
         statement = sql.SQL(
@@ -212,15 +213,3 @@ def _aware(moment: pd.Timestamp | None) -> datetime | None:
 
 def _local(moment: datetime) -> pd.Timestamp:
     return pd.Timestamp(moment.astimezone(LOCAL_ZONE).replace(tzinfo=None))
-
-
-def _plain(value: Any) -> Any:
-    if isinstance(value, Mapping):
-        return {str(name): _plain(item) for name, item in value.items()}
-    if isinstance(value, list | tuple):
-        return [_plain(item) for item in value]
-    if isinstance(value, datetime):
-        return value.isoformat()
-    if value is pd.NA or (isinstance(value, float) and not math.isfinite(value)):
-        return None
-    return value.item() if hasattr(value, "item") else value

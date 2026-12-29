@@ -122,7 +122,9 @@ def _stack(*frames: pd.DataFrame) -> pd.DataFrame:
 
 
 def _row_hashes(frame: pd.DataFrame) -> pd.Series:
-    return pd.util.hash_pandas_object(frame[list(READING_COLUMNS)].astype(float))
+    values = frame[list(READING_COLUMNS)].astype(float)
+    same_unit = values.set_axis(pd.DatetimeIndex(frame.index).as_unit("us"))
+    return pd.util.hash_pandas_object(same_unit)
 
 
 def conform(batch: pd.DataFrame) -> pd.DataFrame:
