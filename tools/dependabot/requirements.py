@@ -19,9 +19,14 @@ FLOORS = ("===", "==", "~=", ">=", ">")
 
 @dataclass(frozen=True)
 class Raised:
+    old: str
     text: str
     before: str | None
-    lifted: bool
+    lifted: bool = False
+
+    @property
+    def changed(self) -> bool:
+        return self.text != self.old
 
 
 @dataclass(frozen=True)
@@ -63,7 +68,7 @@ def raise_requirement(requirement: str, patched: Version) -> Raised:
     clauses = _parse(requirement, match["clauses"])
     before = _before(clauses)
     if _floor(clauses) >= [patched]:
-        return Raised(requirement, before, lifted=False)
+        return Raised(requirement, requirement, before)
     raised = [_raise(clause, patched) for clause in clauses]
     if not _floor(raised) >= [patched]:
         minimum = Clause("", ">=", "", str(patched).removeprefix("v"), "")
@@ -78,7 +83,8 @@ def raise_requirement(requirement: str, patched: Version) -> Raised:
         if clause.wildcard or clause.operator in ("<", "<=", "~=")
     )
     text = ",".join(str(clause) for clause in raised)
-    return Raised(f"{match['head']}{match['open'] or ''}{text}{match['tail']}", before, lifted)
+    changed = f"{match['head']}{match['open'] or ''}{text}{match['tail']}"
+    return Raised(requirement, changed, before, lifted)
 
 
 def _parse(requirement: str, clauses: str | None) -> list[Clause]:

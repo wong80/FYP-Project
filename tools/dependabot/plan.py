@@ -1,2 +1,96 @@
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import PurePosixPath
+from typing import Protocol
+
+from tools.dependabot.versions import Parse, Version, parse_python, parse_semantic, within
+
+
 class FixError(Exception):
     pass
+
+
+class Files(Protocol):
+    def read(self, path: str) -> str | None: ...
+
+
+@dataclass(frozen=True)
+class Alert:
+    number: int
+    ecosystem: str
+    package: str
+    manifest: str
+    relationship: str
+    severity: str
+    vulnerable: str
+    patched: str
+    advisory: str
+    summary: str
+
+    @property
+    def parse(self) -> Parse:
+        return parse_python if self.ecosystem == "pip" else parse_semantic
+
+    @property
+    def version(self) -> Version:
+        return self.parse(self.patched)
+
+    def affects(self, version: str) -> bool:
+        return within(self.vulnerable, self.parse(version), self.parse)
+
+
+@dataclass(frozen=True)
+class Target:
+    manifest: str
+    alerts: tuple[Alert, ...]
+
+    @property
+    def ecosystem(self) -> str:
+        return self.alerts[0].ecosystem
+
+    @property
+    def package(self) -> str:
+        return self.alerts[0].package
+
+    @property
+    def patched(self) -> Version:
+        return max(alert.version for alert in self.alerts)
+
+    def affects(self, version: str) -> bool:
+        return any(alert.affects(version) for alert in self.alerts)
+
+
+@dataclass(frozen=True)
+class Command:
+    argv: tuple[str, ...]
+    directory: str
+
+
+@dataclass(frozen=True)
+class Plan:
+    before: str | None
+    edits: Mapping[str, str] = field(default_factory=dict)
+    commands: tuple[Command, ...] = ()
+    generated: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Skip:
+    reason: str
+    fixed: bool = False
+
+
+def already_fixed(target: Target, path: str) -> Skip:
+    return Skip(f"{path} already has {target.package} {target.patched} or newer", fixed=True)
+
+
+def not_declared(target: Target, path: str) -> Skip:
+    return Skip(
+        f"{path} does not declare {target.package} in a form this tool can change, "
+        "so it is probably a transitive dependency"
+    )
+
+
+def beside(path: str, name: str) -> str:
+    return str(PurePosixPath(path).parent / name)

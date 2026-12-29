@@ -2,7 +2,7 @@ import tomllib
 
 import pytest
 
-from tools.dependabot.ecosystems.python import plan
+from tools.dependabot.ecosystems.pip import plan
 from tools.dependabot.plan import FixError
 from tools.tests.dependabot.samples import Tree, after, alert, planned, skipped, target
 

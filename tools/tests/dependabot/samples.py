@@ -47,4 +47,4 @@ def skipped(outcome: Plan | Skip) -> Skip:
 
 
 def after(outcome: Plan | Skip, tree: Tree) -> Tree:
-    return Tree(tree | planned(outcome).edits)
+    return Tree({**tree, **planned(outcome).edits})
