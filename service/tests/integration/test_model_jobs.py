@@ -1,6 +1,8 @@
 import json
 import shutil
+import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -12,7 +14,12 @@ import pytest
 
 from chiller_forecast.adapters.bundles import UnusableModelError
 from chiller_forecast.adapters.database import Database
-from chiller_forecast.adapters.registry import Registry, RegistryUnavailableError
+from chiller_forecast.adapters.registry import (
+    ModelVersion,
+    Registry,
+    RegistryUnavailableError,
+    TrainingRecord,
+)
 from chiller_forecast.config import Guardrails
 from chiller_forecast.domain.clock import HOUR, WEEK
 from chiller_forecast.domain.columns import TARGET
@@ -71,6 +78,11 @@ def forecasts(database: Database) -> list[tuple[Any, ...]]:
         return connection.execute(
             "SELECT role, model_version, delay_hours, reason FROM forecasts ORDER BY role"
         ).fetchall()
+
+
+def somebody_waits(database: Database) -> bool:
+    with psycopg.connect(database.url) as connection:
+        return bool(connection.execute("SELECT 1 FROM pg_locks WHERE NOT granted").fetchall())
 
 
 def trained(
@@ -178,6 +190,32 @@ def test_a_better_model_waits_for_approval_unless_configured_otherwise(
     champion = registry.champion()
     assert champion is not None
     assert champion.number == live
+
+
+@pytest.mark.parametrize("auto_promote", [False, True])
+def test_a_model_that_was_overtaken_during_its_training_waits_for_approval(
+    filled: Database,
+    registry: Registry,
+    guardrails: Guardrails,
+    monkeypatch: pytest.MonkeyPatch,
+    auto_promote: bool,
+) -> None:
+    register = registry.register
+
+    def register_after_another_training(bundle: Bundle, record: TrainingRecord) -> ModelVersion:
+        monkeypatch.setattr(registry, "register", register)
+        assert trained(filled, registry, guardrails).status == "promoted"
+        return register(bundle, record)
+
+    monkeypatch.setattr(registry, "register", register_after_another_training)
+    outcome = trained(
+        filled, registry, adjusted(guardrails, training={"auto_promote": auto_promote})
+    )
+    assert (outcome.status, outcome.version) == ("challenger", "2")
+    assert "during the training" in outcome.reason
+    champion = registry.champion()
+    assert champion is not None
+    assert champion.number == "1"
 
 
 def test_a_first_model_that_fails_a_gate_does_not_go_live(
@@ -296,6 +334,27 @@ def test_the_coming_hour_is_forecast_once(
     again = score(filled, registry, guardrails, now=now + pd.Timedelta(minutes=20))
     assert again.reason == "already_issued"
     assert forecasts(filled) == [("champion", "1", 0, None)]
+
+
+def test_two_runs_at_the_same_time_show_one_forecast(
+    filled: Database,
+    registry: Registry,
+    dead_registry: Registry,
+    guardrails: Guardrails,
+    history: pd.DataFrame,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    trained(filled, registry, guardrails)
+    now = history.index[HOURS - 1]
+    ask = dead_registry.champion
+
+    def answer_after_another_run() -> ModelVersion | None:
+        assert score(filled, registry, guardrails, now=now).role == "champion"
+        return ask()
+
+    monkeypatch.setattr(dead_registry, "champion", answer_after_another_run)
+    assert score(filled, dead_registry, guardrails, now=now).reason == "already_issued"
+    assert [role for role, *_ in forecasts(filled)] == ["champion"]
 
 
 @pytest.mark.proves("ADR-0004", "M4")
@@ -453,6 +512,23 @@ def test_a_model_can_be_rebuilt_even_after_gaps_were_filled_later(
     assert result.reproduced
     assert result.largest_difference_kw == 0
     assert result.problem is None
+
+
+@pytest.mark.proves("T7")
+def test_a_model_can_be_rebuilt_when_an_import_ran_during_its_training(
+    database: Database, registry: Registry, guardrails: Guardrails, history: pd.DataFrame
+) -> None:
+    late = history.index[500:520]
+    add(database, history.iloc[:HOURS].drop(late))
+    with ThreadPoolExecutor(1) as another_command:
+        with database.begin() as importing:
+            importing.lock(f"ingest {SOURCE}")
+            importing.add_readings(SOURCE, history.loc[late])
+            training = another_command.submit(trained, database, registry, guardrails)
+            while not (training.done() or somebody_waits(database)):
+                time.sleep(0.01)
+        assert training.result().status == "promoted"
+    assert reproduce(database, registry, "1").problem is None
 
 
 @pytest.mark.proves("T7")
