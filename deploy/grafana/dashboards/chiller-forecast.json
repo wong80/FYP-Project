@@ -15,6 +15,20 @@
     "from": "now-7d",
     "to": "now+2h"
   },
+  "links": [
+    {
+      "type": "link",
+      "title": "Show the bundled 2024 data",
+      "tooltip": "The last two weeks of data/Combined.xlsx",
+      "icon": "dashboard",
+      "url": "/d/chiller-forecast?from=2024-11-22T16:00:00.000Z&to=2024-12-07T16:00:00.000Z",
+      "targetBlank": false,
+      "keepTime": false,
+      "includeVars": false,
+      "asDropdown": false,
+      "tags": []
+    }
+  ],
   "templating": {
     "list": [
       {
@@ -61,7 +75,7 @@
     {
       "id": 1,
       "type": "stat",
-      "title": "Next-hour forecast",
+      "title": "Next hour",
       "description": "Power expected in the coming hour, from the live model or, when readings are late, the same hour last week.",
       "gridPos": {
         "x": 0,
@@ -126,7 +140,7 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "Latest reading",
+      "title": "Data age",
       "description": "Age of the newest accepted reading. Red means forecasts have switched to the same hour last week.",
       "gridPos": {
         "x": 4,
@@ -199,7 +213,7 @@
     {
       "id": 3,
       "type": "stat",
-      "title": "Live forecast error",
+      "title": "Live error",
       "description": "Mean absolute error of the forecasts that were really issued, fallback included, in the selected period.",
       "gridPos": {
         "x": 8,
@@ -393,8 +407,8 @@
     {
       "id": 6,
       "type": "stat",
-      "title": "Quarantined, last 24 h",
-      "description": "Readings the data checks refused in the last 24 hours. They wait for review below.",
+      "title": "To review",
+      "description": "Readings that a data check refused and nobody has looked at yet. They are listed at the bottom.",
       "gridPos": {
         "x": 20,
         "y": 0,
@@ -422,10 +436,6 @@
               {
                 "color": "#fbb315",
                 "value": 1
-              },
-              {
-                "color": "#dc3c3d",
-                "value": 5
               }
             ]
           }
@@ -458,7 +468,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT count(*) AS rows FROM quarantine WHERE source = '$source' AND created_at > now() - interval '24 hours'"
+          "rawSql": "SELECT count(*) AS rows FROM quarantine WHERE source = '$source' AND NOT reviewed"
         }
       ]
     },
@@ -629,7 +639,7 @@
       "id": 8,
       "type": "timeseries",
       "title": "Rolling 24-hour error",
-      "description": "Mean absolute error over the 24 hours before each point, next to the error of simply repeating last week. A line that rises towards last week's means the model is wearing out.",
+      "description": "Mean absolute error over the 24 hours before each point, once at least 12 of them are known, next to the error of simply repeating last week. A model that comes close to last week's line is wearing out.",
       "gridPos": {
         "x": 0,
         "y": 15,
@@ -736,7 +746,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "time_series",
-          "rawSql": "WITH hours AS ( SELECT f.ts, f.kind, abs(f.error_kw) AS error, abs(f.actual_kw - week.\"activePowerT\") AS naive FROM actual_vs_forecast f LEFT JOIN readings week ON week.source = f.source AND week.ts = f.ts - interval '7 days' WHERE f.source = '$source' AND f.error_kw IS NOT NULL AND f.ts BETWEEN $__timeFrom()::timestamptz - interval '23 hours' AND $__timeTo()::timestamptz ), rolling AS ( SELECT ts, kind, avg(error) OVER (PARTITION BY kind ORDER BY ts RANGE BETWEEN interval '23 hours' PRECEDING AND CURRENT ROW) AS mae, avg(naive) OVER (ORDER BY ts RANGE BETWEEN interval '23 hours' PRECEDING AND CURRENT ROW) AS naive_mae FROM hours ) SELECT ts AS time, max(mae) FILTER (WHERE kind = 'live') AS \"Live\", max(mae) FILTER (WHERE kind = 'replay') AS \"Replay\", max(naive_mae) AS \"Same hour last week\" FROM rolling WHERE $__timeFilter(ts) GROUP BY ts ORDER BY ts"
+          "rawSql": "WITH hours AS ( SELECT f.ts, f.kind, abs(f.error_kw) AS error, abs(f.actual_kw - week.\"activePowerT\") AS naive FROM actual_vs_forecast f LEFT JOIN readings week ON week.source = f.source AND week.ts = f.ts - interval '7 days' WHERE f.source = '$source' AND f.error_kw IS NOT NULL AND f.ts BETWEEN $__timeFrom()::timestamptz - interval '23 hours' AND $__timeTo()::timestamptz ), rolling AS ( SELECT ts, kind, CASE WHEN count(error) OVER day >= 12 THEN avg(error) OVER day END AS mae, CASE WHEN count(naive) OVER day >= 12 THEN avg(naive) OVER day END AS naive_mae FROM hours WINDOW day AS (PARTITION BY kind ORDER BY ts RANGE BETWEEN interval '23 hours' PRECEDING AND CURRENT ROW) ) SELECT ts AS time, max(mae) FILTER (WHERE kind = 'live') AS \"Live\", max(mae) FILTER (WHERE kind = 'replay') AS \"Replay\", max(naive_mae) AS \"Same hour last week\" FROM rolling WHERE $__timeFilter(ts) GROUP BY ts ORDER BY ts"
         }
       ]
     },
@@ -760,7 +770,7 @@
           "noValue": "",
           "custom": {
             "filterable": false,
-            "wrapText": false
+            "wrapText": true
           }
         },
         "overrides": [
@@ -792,7 +802,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT coalesce(reason, 'not recorded') AS \"Reason\", count(*) AS \"Hours\" FROM forecasts WHERE source = '$source' AND role = 'fallback' AND $__timeFilter(target_ts) GROUP BY 1 ORDER BY 2 DESC"
+          "rawSql": "WITH used AS ( SELECT coalesce(reason, 'not recorded') AS \"Reason\", count(*) AS \"Hours\" FROM forecasts WHERE source = '$source' AND role = 'fallback' AND $__timeFilter(target_ts) GROUP BY 1) SELECT * FROM used UNION ALL SELECT 'not used in this period', 0 WHERE NOT EXISTS (SELECT 1 FROM used) ORDER BY 2 DESC"
         }
       ]
     },
@@ -816,7 +826,7 @@
           "noValue": "",
           "custom": {
             "filterable": false,
-            "wrapText": false
+            "wrapText": true
           }
         },
         "overrides": [
@@ -828,7 +838,7 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 170
+                "value": 155
               }
             ]
           },
@@ -872,7 +882,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT created_at AS \"Time\", event AS \"Event\", model_version AS \"Version\", concat_ws(', ', coalesce(detail->>'error', detail->>'reason'), 'holdout error ' || round((detail->'metrics'->>'mae')::numeric, 1) || ' kW') AS \"Detail\" FROM model_events ORDER BY id DESC LIMIT 50"
+          "rawSql": "SELECT date_trunc('second', created_at) AS \"Time\", event AS \"Event\", model_version AS \"Version\", concat_ws(', ', coalesce(detail->>'error', detail->>'reason'), 'holdout error ' || round((detail->'metrics'->>'mae')::numeric, 1) || ' kW') AS \"Detail\" FROM model_events ORDER BY id DESC LIMIT 50"
         }
       ]
     },
@@ -896,7 +906,7 @@
           "noValue": "",
           "custom": {
             "filterable": false,
-            "wrapText": false
+            "wrapText": true
           }
         },
         "overrides": [
@@ -908,7 +918,7 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 170
+                "value": 155
               }
             ]
           },
@@ -920,7 +930,7 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 120
+                "value": 125
               }
             ]
           },
@@ -932,43 +942,7 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 80
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "New"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 65
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Refused"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 75
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Gap h"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 65
+                "value": 70
               }
             ]
           }
@@ -988,7 +962,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT started_at AS \"Time\", source AS \"Source\", status AS \"Status\", rows_new AS \"New\", rows_quarantined AS \"Refused\", gap_hours AS \"Gap h\", message AS \"Message\" FROM ingest_runs ORDER BY id DESC LIMIT 50"
+          "rawSql": "SELECT date_trunc('second', started_at) AS \"Time\", source AS \"Source\", status AS \"Status\", concat_ws('; ', CASE WHEN status = 'ok' THEN format('%s new, %s refused, %s h missing', rows_new, rows_quarantined, gap_hours) END, message) AS \"Result\" FROM ingest_runs ORDER BY id DESC LIMIT 50"
         }
       ]
     },
@@ -1012,7 +986,7 @@
           "noValue": "",
           "custom": {
             "filterable": false,
-            "wrapText": false
+            "wrapText": true
           }
         },
         "overrides": [
@@ -1024,7 +998,7 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 170
+                "value": 155
               }
             ]
           },
@@ -1048,7 +1022,7 @@
             "properties": [
               {
                 "id": "custom.width",
-                "value": 170
+                "value": 155
               }
             ]
           }
@@ -1068,7 +1042,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT ts AS \"Reading\", reason AS \"Reason\", round((payload->>'activePowerT')::numeric, 1) AS \"Power kW\", created_at AS \"Refused at\" FROM quarantine WHERE source = '$source' AND NOT reviewed ORDER BY ts DESC LIMIT 50"
+          "rawSql": "SELECT ts AS \"Reading\", reason AS \"Reason\", round((payload->>'activePowerT')::numeric, 1) AS \"Power kW\", date_trunc('second', created_at) AS \"Refused at\" FROM quarantine WHERE source = '$source' AND NOT reviewed ORDER BY ts DESC LIMIT 50"
         }
       ]
     }

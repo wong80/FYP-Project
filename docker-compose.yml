@@ -46,6 +46,7 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       MLFLOW_BACKEND_STORE_URI: postgresql+psycopg://chiller@db:5432/mlflow
       MLFLOW_DISABLE_TELEMETRY: "true"
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
     entrypoint: [sh, -c]
     command:
       - >-

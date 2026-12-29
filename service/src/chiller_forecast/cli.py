@@ -1,4 +1,5 @@
 import argparse
+import contextlib
 import json
 import logging
 import os
@@ -222,7 +223,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     level = logging.DEBUG if options.verbose else logging.INFO
     logging.getLogger("chiller_forecast").setLevel(level)
     try:
-        answer = COMMANDS[options.command](App(options))
+        with contextlib.redirect_stdout(sys.stderr):
+            answer = COMMANDS[options.command](App(options))
     except EXPECTED_ERRORS as error:
         logging.getLogger(__name__).debug("details", exc_info=True)
         answer = Answer({"status": "failed", "error": f"{type(error).__name__}: {error}"}, FAILED)
