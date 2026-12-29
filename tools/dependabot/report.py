@@ -34,9 +34,11 @@ class Outcome:
         return f"{self.status}: {subject}(alert {numbers}): {self.detail}"
 
 
-def outcome(status: Status, target: Target, detail: str) -> Outcome:
+def outcome(
+    status: Status, target: Target, detail: str, fix: Mapping[str, object] | None = None
+) -> Outcome:
     numbers = tuple(alert.number for alert in target.alerts)
-    return Outcome(status, numbers, detail, target.package, target.manifest)
+    return Outcome(status, numbers, detail, target.package, target.manifest, fix or {})
 
 
 class Log:
@@ -62,13 +64,13 @@ class Log:
 def as_json(repository: str, outcomes: Iterable[Outcome]) -> str:
     listed = list(outcomes)
 
-    def reasons(*wanted: Status) -> list[dict[str, object]]:
+    def describe(*wanted: Status) -> list[dict[str, object]]:
         return [
             {
                 "alerts": list(entry.alerts),
                 "manifest": entry.manifest,
                 "package": entry.package,
-                "reason": entry.detail,
+                **(entry.fix or {"reason": entry.detail}),
             }
             for entry in listed
             if entry.status in wanted
@@ -76,10 +78,10 @@ def as_json(repository: str, outcomes: Iterable[Outcome]) -> str:
 
     report = {
         "dry_run": True,
-        "failed": reasons(Status.FAILED),
-        "fixes": [entry.fix for entry in listed if entry.status == Status.PLANNED],
+        "failed": describe(Status.FAILED),
+        "fixes": describe(Status.PLANNED),
         "repository": repository,
-        "skipped": reasons(Status.SKIPPED, Status.ATTENTION),
+        "skipped": describe(Status.SKIPPED, Status.ATTENTION),
     }
     return json.dumps(report, indent=2, sort_keys=True).replace("##[", "\\u0023#[")
 

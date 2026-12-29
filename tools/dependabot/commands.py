@@ -34,6 +34,8 @@ def run(argv: Sequence[str], directory: Path) -> str:
         )
     except FileNotFoundError as error:
         raise CommandError(f"{argv[0]} is not installed") from error
+    except OSError as error:
+        raise CommandError(f"{argv[0]} cannot be started: {error.strerror}") from error
     except subprocess.TimeoutExpired as error:
         raise CommandError(f"{shlex.join(argv)} did not finish in {SECONDS_TO_RUN} s") from error
     if finished.returncode:

@@ -1,4 +1,5 @@
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Protocol
@@ -8,6 +9,16 @@ from tools.dependabot.versions import Parse, Version, parse_python, parse_semant
 
 class FixError(Exception):
     pass
+
+
+@contextmanager
+def no_surprises(subject: str) -> Iterator[None]:
+    try:
+        yield
+    except FixError:
+        raise
+    except Exception as error:
+        raise FixError(f"{subject}: unexpected {type(error).__name__}: {error}") from error
 
 
 class Files(Protocol):
