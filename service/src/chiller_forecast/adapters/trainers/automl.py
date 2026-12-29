@@ -73,7 +73,9 @@ def save(model: Regressor, directory: Path) -> None:
 
 
 def load(directory: Path) -> AutoMl:
-    return AutoMl(directory, _automl_class()(results_path=str(directory)))
+    engine = _automl_class()(results_path=str(directory))
+    engine.load(str(directory))
+    return AutoMl(directory, engine)
 
 
 def _automl_class() -> Any:
