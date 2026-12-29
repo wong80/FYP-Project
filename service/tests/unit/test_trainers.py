@@ -1,5 +1,6 @@
 import json
 import re
+import tomllib
 from pathlib import Path
 
 import numpy as np
@@ -13,6 +14,7 @@ from chiller_forecast.domain.features import build_features, feature_names, obse
 from chiller_forecast.domain.training import Bundle, Window, fit_bundle
 from service.tests.support import make_readings
 
+ROOT = Path(__file__).resolve().parents[3]
 HOUR = pd.Timedelta(hours=1)
 CONFIG: TrainingConfig = Guardrails.load().training
 
@@ -149,6 +151,11 @@ def test_mljar_without_its_optional_package_explains_how_to_get_it(
     manifest.write_text(text, encoding="utf-8")
     with pytest.raises(UnusableModelError, match=r"^MLJAR models need the mljar extra"):
         load_bundle(tmp_path / "bundle")
+
+
+def test_the_command_in_that_explanation_works_from_the_repository_root() -> None:
+    settings = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert settings["project"]["optional-dependencies"]["mljar"] == ["chiller-forecast[mljar]"]
 
 
 @pytest.mark.slow

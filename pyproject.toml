@@ -5,6 +5,9 @@ description = "Chiller power metering, forecasting service and research"
 requires-python = "==3.13.*"
 dependencies = ["chiller-forecast"]
 
+[project.optional-dependencies]
+mljar = ["chiller-forecast[mljar]"]
+
 [dependency-groups]
 dev = [
     "hypothesis>=6.179",
@@ -15,7 +18,6 @@ dev = [
     "pixeltable-pgserver>=0.7.2",
     "poethepoet>=0.49",
     "pytest>=9.2",
-    "pytest-cov>=7.0",
     "pytest-xdist>=3.8",
     "ruff>=0.17",
     "types-jsonschema>=4.25",
