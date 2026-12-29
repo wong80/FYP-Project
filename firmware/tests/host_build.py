@@ -28,6 +28,11 @@ def probe_sources() -> list[Path]:
     return [SIMULATOR / "probe.cpp", SIMULATOR / "json_line.cpp", *library_sources()]
 
 
+def simulator_sources() -> list[Path]:
+    probe = SIMULATOR / "probe.cpp"
+    return [*(path for path in SIMULATOR.glob("*.cpp") if path != probe), *library_sources()]
+
+
 def compile_cpp(sources: Iterable[Path], output: Path, *flags: str) -> Path:
     if sys.platform == "win32" and output.suffix == "":
         output = output.with_suffix(".exe")
