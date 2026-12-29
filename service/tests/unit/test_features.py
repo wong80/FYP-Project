@@ -153,12 +153,37 @@ def test_features_for_an_hour_after_the_last_reading(readings: pd.DataFrame) -> 
     assert row.loc[at, "lag_7d"] == readings.loc[at - 168 * HOUR, TARGET]
 
 
-def test_scoring_needs_no_more_history_than_the_declared_lookback() -> None:
-    readings = make_readings(24 * 40)
-    at = readings.index[-1] + HOUR
-    recent = readings[readings.index >= at - LOOKBACK_HOURS * HOUR]
-    targets = pd.DatetimeIndex([at])
-    pd.testing.assert_frame_equal(features_at(readings, targets), features_at(recent, targets))
+@pytest.mark.proves("T2")
+@pytest.mark.parametrize("delay", [0, 2])
+def test_scoring_needs_no_more_history_than_the_declared_lookback(delay: int) -> None:
+    readings = make_readings(24 * 40, weather_kw=60)
+    for at in readings.index[-24:]:
+        recent = readings[readings.index >= at - LOOKBACK_HOURS * HOUR]
+        everything, enough = (
+            features_at(part, pd.DatetimeIndex([at]), delay) for part in (readings, recent)
+        )
+        pd.testing.assert_frame_equal(enough, everything, check_exact=True)
+
+
+@pytest.mark.proves("T7")
+@pytest.mark.proves("ADR-0013")
+def test_a_computer_with_another_mathematics_library_gets_the_same_inputs(
+    readings: pd.DataFrame, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def off_by_one_bit(function: Callable[[np.ndarray], np.ndarray]) -> Callable[..., np.ndarray]:
+        return lambda angle: np.nextafter(function(angle), np.inf)
+
+    here = build_features(readings)
+    for name in ("sin", "cos"):
+        monkeypatch.setattr(np, name, off_by_one_bit(getattr(np, name)))
+    pd.testing.assert_frame_equal(build_features(readings), here, check_exact=True)
+
+
+@pytest.mark.proves("ADR-0013")
+def test_calculated_inputs_carry_no_random_last_digits(readings: pd.DataFrame) -> None:
+    calculated = build_features(readings).filter(regex="_sin$|_cos$|^rolling_|^diff_")
+    assert len(calculated.columns) == 11
+    pd.testing.assert_frame_equal(calculated, calculated.round(6), check_exact=True)
 
 
 def test_hiding_lags_is_repeatable_and_spares_what_must_stay(readings: pd.DataFrame) -> None:
