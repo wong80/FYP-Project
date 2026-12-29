@@ -43,11 +43,6 @@ class History:
             empty_readings() if rejected is None else rejected,
         )
 
-    def before(self, start: pd.Timestamp) -> Self:
-        return type(self)(
-            self.accepted[self.accepted.index < start], self.rejected[self.rejected.index < start]
-        )
-
     def received(self) -> pd.DataFrame:
         together = _stack(self.accepted, self.rejected).sort_index(kind="stable")
         return together[~together.index.duplicated(keep="last")]
@@ -68,11 +63,8 @@ class Verdict:
 def validate(
     batch: pd.DataFrame, *, history: History, now: pd.Timestamp, config: ValidationConfig
 ) -> Verdict:
-    frame = _conform(batch)
-    if len(frame):
-        history = history.before(frame.index.min())
-    frame, conflicting = _split_duplicates(frame)
-    failures = _failures(frame, history.received(), now, config)
+    frame, conflicting = _split_duplicates(_conform(batch))
+    failures = _failures(frame, _merged(history.received(), frame), now, config)
     failed = failures.any(axis=1)
     names = failures.columns.to_numpy()
     reasons = [";".join(names[row]) for row in failures[failed].to_numpy(dtype=bool)]
@@ -81,17 +73,18 @@ def validate(
         conflicting.assign(reason="conflicting_duplicate"),
     ).sort_index(kind="stable")
     clean = frame[~failed]
+    accepted = _merged(history.accepted, clean)
     flags = pd.concat(
         [
-            _energy_rate_flags(history.accepted, clean, config),
-            _spike_flags(history.accepted, clean, config),
+            _energy_rate_flags(accepted, clean.index, config),
+            _spike_flags(accepted, clean.index, config),
         ]
     )
     return Verdict(
         clean=clean,
         quarantine=quarantine,
         flags=flags.sort_values([INDEX, "check"]).reset_index(drop=True),
-        gaps=find_gaps(history.accepted.index, clean.index),
+        gaps=find_gaps(accepted.index, clean.index),
     )
 
 
@@ -100,17 +93,22 @@ def completeness(index: pd.Index, start: pd.Timestamp, end: pd.Timestamp) -> flo
     return float(expected.isin(index).mean()) if len(expected) else 0.0
 
 
-def find_gaps(earlier: pd.Index, index: pd.Index) -> pd.DataFrame:
-    times = pd.DatetimeIndex(index.union(earlier[-1:])) if len(index) else pd.DatetimeIndex([])
-    steps = times[1:] - times[:-1]
-    long = np.asarray(steps > HOUR)
+def find_gaps(accepted: pd.Index, arrived: pd.Index) -> pd.DataFrame:
+    before, after = pd.DatetimeIndex(accepted[:-1]), pd.DatetimeIndex(accepted[1:])
+    ends_here = np.asarray(after - before > HOUR) & after.isin(arrived)
+    start, end = before[ends_here] + HOUR, after[ends_here] - HOUR
     return pd.DataFrame(
         {
-            "gap_start": times[:-1][long] + HOUR,
-            "gap_end": times[1:][long] - HOUR,
-            "missing_hours": np.asarray(steps[long] / HOUR - 1).astype(int),
+            "gap_start": start,
+            "gap_end": end,
+            "missing_hours": np.asarray((end - start) / HOUR + 1).astype(int),
         }
     )
+
+
+def _merged(earlier: pd.DataFrame, frame: pd.DataFrame) -> pd.DataFrame:
+    kept = earlier[~earlier.index.isin(frame.index)]
+    return _stack(kept, frame).sort_index(kind="stable")
 
 
 def _stack(*frames: pd.DataFrame) -> pd.DataFrame:
@@ -143,7 +141,7 @@ def _split_duplicates(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def _failures(
-    frame: pd.DataFrame, received: pd.DataFrame, now: pd.Timestamp, config: ValidationConfig
+    frame: pd.DataFrame, timeline: pd.DataFrame, now: pd.Timestamp, config: ValidationConfig
 ) -> pd.DataFrame:
     index = pd.DatetimeIndex(frame.index)
     latest = now + pd.Timedelta(minutes=config.future_tolerance_minutes)
@@ -159,13 +157,17 @@ def _failures(
         "power_out_of_range": _outside(frame, (TARGET,), config.active_power_total_kw),
         "phase_sum_mismatch": (frame[TARGET] - phase_sum).abs() > config.phase_sum_tolerance_kw,
         "power_exceeds_apparent": _exceeds_apparent_power(frame, config.apparent_power_slack),
-        "energy_counter_decreased": _energy_decreased(received, frame),
-        "stuck_sensor": _stuck(received, frame, config.stuck_run_hours),
+        "energy_counter_decreased": _judged(_energy_decreased(timeline), frame),
+        "stuck_sensor": _judged(_stuck(timeline, config.stuck_run_hours), frame),
     }
     return pd.DataFrame(
         {name: np.asarray(failed, dtype=bool) for name, failed in checks.items()},
         index=frame.index,
     )
+
+
+def _judged(rule: pd.Series, frame: pd.DataFrame) -> pd.Series:
+    return rule.reindex(frame.index, fill_value=False)
 
 
 def _outside(
@@ -182,32 +184,32 @@ def _exceeds_apparent_power(frame: pd.DataFrame, slack: float) -> pd.Series:
     return over
 
 
-def _energy_decreased(received: pd.DataFrame, frame: pd.DataFrame) -> pd.Series:
-    counter = pd.concat([received[ENERGY], frame[ENERGY]])
+def _energy_decreased(timeline: pd.DataFrame) -> pd.Series:
+    counter = timeline[ENERGY]
     decreased: pd.Series = counter < counter.ffill().shift(1)
-    return decreased.iloc[len(received) :]
+    return decreased
 
 
-def _stuck(received: pd.DataFrame, frame: pd.DataFrame, run_hours: int) -> pd.Series:
-    power = pd.concat([received[TARGET].iloc[-run_hours:], frame[TARGET]])
+def _stuck(timeline: pd.DataFrame, run_hours: int) -> pd.Series:
+    power = timeline[TARGET]
+    if power.empty:
+        return power.astype(bool)
     first, last = power.index.min().floor(HOUR), power.index.max()
     grid = power.reindex(pd.date_range(first, last, freq=HOUR))
     run = (grid != grid.shift()).cumsum()
     long = grid.groupby(run).transform("size") >= run_hours
     stuck: pd.Series = long & grid.notna() & (grid != 0)
-    return stuck.reindex(frame.index, fill_value=False)
+    return stuck
 
 
 def _energy_rate_flags(
-    accepted: pd.DataFrame, clean: pd.DataFrame, config: ValidationConfig
+    accepted: pd.DataFrame, arrived: pd.Index, config: ValidationConfig
 ) -> pd.DataFrame:
-    rows = _stack(accepted.iloc[-1:], clean)[[ENERGY, TARGET]]
-    consecutive = rows.index.to_series().diff() == HOUR
-    used = rows[ENERGY].diff()
-    mean_power = (rows[TARGET] + rows[TARGET].shift()) / 2
+    consecutive = accepted.index.to_series().diff() == HOUR
+    used = accepted[ENERGY].diff()
+    mean_power = (accepted[TARGET] + accepted[TARGET].shift()) / 2
     allowed = config.energy_rate_rel_tolerance * mean_power + config.energy_rate_abs_tolerance_kwh
-    mismatch = (consecutive & ((used - mean_power).abs() > allowed)).reindex(clean.index)
-    at = clean.index[mismatch.to_numpy(dtype=bool)]
+    at = _where(consecutive & ((used - mean_power).abs() > allowed), arrived)
     detail = [
         f"counter rose {energy:.1f} kWh, mean power {power:.1f} kW"
         for energy, power in zip(used[at], mean_power[at], strict=True)
@@ -216,9 +218,9 @@ def _energy_rate_flags(
 
 
 def _spike_flags(
-    accepted: pd.DataFrame, clean: pd.DataFrame, config: ValidationConfig
+    accepted: pd.DataFrame, arrived: pd.Index, config: ValidationConfig
 ) -> pd.DataFrame:
-    power = _stack(accepted, clean)[TARGET]
+    power = accepted[TARGET]
     index = pd.DatetimeIndex(power.index)
     hour_of_week = np.asarray(index.day_of_week * 24 + index.hour)
     groups = power.groupby(hour_of_week)
@@ -226,10 +228,13 @@ def _spike_flags(
     spread = distance.abs().groupby(hour_of_week).transform("median") * NORMAL_DEVIATIONS_PER_MAD
     score = distance / spread.where(spread > 0)
     enough = groups.transform("size") >= config.spike_min_samples
-    spike = (enough & (score.abs() > config.spike_robust_z)).reindex(clean.index)
-    at = clean.index[spike.to_numpy(dtype=bool)]
+    at = _where(enough & (score.abs() > config.spike_robust_z), arrived)
     detail = [f"robust z {value:.1f} for this hour of the week" for value in score[at]]
     return _flags(at, "spike", detail)
+
+
+def _where(rule: pd.Series, arrived: pd.Index) -> pd.Index:
+    return rule.index[rule.to_numpy(dtype=bool) & rule.index.isin(arrived)]
 
 
 def _flags(at: pd.Index, check: str, detail: list[str]) -> pd.DataFrame:

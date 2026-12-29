@@ -55,9 +55,25 @@ class ValidationConfig(Section):
     min_completeness: Share
 
 
+class LightgbmConfig(Section):
+    num_iterations: PositiveInt
+    learning_rate: PositiveFloat
+    num_leaves: Annotated[int, Field(ge=2)]
+    min_data_in_leaf: PositiveInt
+    num_threads: PositiveInt
+
+
+class MljarConfig(Section):
+    algorithms: Annotated[list[str], Field(min_length=1)]
+    folds: Annotated[int, Field(ge=2)]
+    fold_hours: Annotated[int, Field(ge=24)]
+
+
 class TrainingConfig(Section):
     source: str
     trainer: Literal["lightgbm", "mljar"]
+    lightgbm: LightgbmConfig
+    mljar: MljarConfig
     random_state: NonNegativeInt
     holdout_hours: Annotated[int, Field(ge=24)]
     min_training_hours: Annotated[int, Field(ge=336)]
@@ -89,6 +105,7 @@ class ScoringConfig(Section):
 
 
 class FirebaseConfig(Section):
+    refetch_hours: Annotated[int, Field(ge=1)]
     min_samples_per_hour: Annotated[int, Field(ge=1, le=3600)]
     power_unit_divisor: PositiveFloat
 
@@ -102,9 +119,15 @@ class Guardrails(Section):
     firebase: FirebaseConfig
 
     @model_validator(mode="after")
-    def _training_source_is_known(self) -> Self:
-        if self.training.source not in self.sources:
+    def _training_source_can_be_forecast(self) -> Self:
+        source = self.sources.get(self.training.source)
+        if source is None:
             raise ValueError(f"training source {self.training.source!r} is not in sources")
+        if source.publication_delay_hours > self.scoring.max_delay_hours:
+            raise ValueError(
+                f"{self.training.source} publishes {source.publication_delay_hours} h late, more "
+                f"than scoring.max_delay_hours, so a model would never be used"
+            )
         return self
 
     @classmethod
