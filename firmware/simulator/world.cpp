@@ -33,9 +33,14 @@ void changeSecrets(World& world, const Words& words) {
   if (words.at(1) == "eduroam") world.setup.eduroamConfigured = configured;
   if (words.at(1) == "private") world.setup.privateNetworkConfigured = configured;
   if (words.at(1) == "account") world.setup.accountConfigured = configured;
+  if (words.at(1) == "database_url") world.setup.databaseUrl = words.at(2);
 }
 
 void changeWifi(World& world, const Words& words) {
+  if (words.at(2) == "leads_nowhere") {
+    world.network.eduroamLeadsNowhere = true;
+    return;
+  }
   if (words.at(1) != "private") world.network.eduroam = isUp(words.back());
   if (words.at(1) != "eduroam") world.network.privateNetwork = isUp(words.back());
   if (!world.connected()) world.network.joined.reset();
@@ -121,16 +126,25 @@ void changeMeter(World& world, const Words& words) {
 
 void changeScreen(World& world, const Words& words) { world.screenPresent = isUp(words.at(1)); }
 
+void changeCrystal(World& world, const Words& words) {
+  world.crystalPartsPerMillion = std::stoll(words.at(1));
+}
+
 void restart(World&, const Words& words) { throw Reboot{words.at(1)}; }
+
+void cutPower(World&, const Words& words) { throw Reboot{"power_on", parseDuration(words.at(1))}; }
 
 void finish(World&, const Words&) { throw EndOfScript{}; }
 
 const std::map<std::string, Command>& commands() {
   static const std::map<std::string, Command> all{
-      {"device", changeDevice},     {"secrets", changeSecrets}, {"wifi", changeWifi},
-      {"internet", changeInternet}, {"ntp", changeTimeServer},  {"server", changeServer},
-      {"card", changeCard},         {"rtc", changeRtc},         {"meter", changeMeter},
-      {"screen", changeScreen},     {"reboot", restart},        {"end", finish},
+      {"device", changeDevice},   {"secrets", changeSecrets},
+      {"wifi", changeWifi},       {"internet", changeInternet},
+      {"ntp", changeTimeServer},  {"server", changeServer},
+      {"card", changeCard},       {"rtc", changeRtc},
+      {"meter", changeMeter},     {"screen", changeScreen},
+      {"crystal", changeCrystal}, {"reboot", restart},
+      {"power_cut", cutPower},    {"end", finish},
   };
   return all;
 }
@@ -152,11 +166,17 @@ World::World(std::vector<Step> steps, std::filesystem::path folder, std::ostream
   applyStepsUntil(milliseconds{0});
 }
 
-void World::boot(const std::string& reason) {
-  bootedAt_ = now_;
+void World::boot(const Reboot& cause) {
   watchdogDeadline_.reset();
   network.joined.reset();
-  report("boot", [&](JsonLine& line) { line.text("reason", reason); });
+  spend(cause.poweredOff);
+  bootedAt_ = now_;
+  report("boot", [&](JsonLine& line) { line.text("reason", cause.reason); });
+}
+
+milliseconds World::uptime() const {
+  const milliseconds elapsed = now_ - bootedAt_;
+  return elapsed + elapsed * crystalPartsPerMillion / 1'000'000;
 }
 
 void World::spend(milliseconds duration) {
@@ -195,6 +215,12 @@ bool World::connected() const {
   if (!network.joined || now_ < network.joinedAt) return false;
   return *network.joined == telemetry::WifiNetwork::eduroam ? network.eduroam
                                                             : network.privateNetwork;
+}
+
+bool World::online() const {
+  const bool stuck =
+      network.joined == telemetry::WifiNetwork::eduroam && network.eduroamLeadsNowhere;
+  return connected() && network.internet && !stuck;
 }
 
 void World::report(const std::string& kind, const std::function<void(JsonLine&)>& describe) {

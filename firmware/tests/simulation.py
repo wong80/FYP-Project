@@ -44,6 +44,12 @@ class Report:
         return rows_of(self.card["/readings.csv"])
 
     @property
+    def clock_errors(self) -> list[int]:
+        measured = {line["at"] for line in self.of("measured")}
+        times = [int(row["epoch"]) for row in self.readings if row["epoch"]]
+        return [min((time - at for at in measured), key=abs) for time in times]
+
+    @property
     def events(self) -> list[dict[str, str]]:
         return rows_of(self.card["/events.csv"])
 

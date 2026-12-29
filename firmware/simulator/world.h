@@ -18,6 +18,7 @@ namespace simulator {
 
 struct Reboot {
   std::string reason;
+  milliseconds poweredOff{0};
 };
 
 struct EndOfScript {};
@@ -43,6 +44,7 @@ struct SimulatedCard {
 
 struct SimulatedNetwork {
   bool eduroam = true;
+  bool eduroamLeadsNowhere = false;
   bool privateNetwork = true;
   bool internet = true;
   bool timeServer = true;
@@ -67,20 +69,22 @@ struct DeviceSetup {
   bool eduroamConfigured = true;
   bool privateNetworkConfigured = true;
   bool accountConfigured = true;
+  std::string databaseUrl = "https://example-meter.firebasedatabase.app";
 };
 
 class World {
  public:
   World(std::vector<Step> steps, std::filesystem::path card, std::ostream& out);
 
-  void boot(const std::string& reason);
+  void boot(const Reboot& cause);
   void spend(milliseconds duration);
   void feedWatchdog(milliseconds timeout);
 
-  milliseconds uptime() const { return now_ - bootedAt_; }
+  milliseconds uptime() const;
   milliseconds now() const { return now_; }
   std::int64_t trueEpoch() const;
   bool connected() const;
+  bool online() const;
 
   void report(const std::string& kind, const std::function<void(JsonLine&)>& describe);
   void reportCard();
@@ -92,6 +96,8 @@ class World {
   SimulatedNetwork network;
   SimulatedServer server;
   bool screenPresent = true;
+  long long crystalPartsPerMillion = 0;
+  std::int64_t pass = 0;
   const std::filesystem::path cardFolder;
 
  private:

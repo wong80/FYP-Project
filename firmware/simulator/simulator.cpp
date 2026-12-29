@@ -11,18 +11,19 @@ namespace {
 constexpr simulator::milliseconds pauseBetweenPasses{100};
 
 void run(simulator::World& world) {
-  std::string reason = "power_on";
+  simulator::Reboot cause{"power_on"};
   while (true) {
     try {
-      world.boot(reason);
+      world.boot(cause);
       simulator::Device device(world);
-      device.start(reason);
+      device.start(cause.reason);
       while (true) {
+        ++world.pass;
         device.pass();
         world.spend(pauseBetweenPasses);
       }
     } catch (const simulator::Reboot& reboot) {
-      reason = reboot.reason;
+      cause = reboot;
       world.reportCard();
     }
   }

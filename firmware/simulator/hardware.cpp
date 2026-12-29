@@ -40,13 +40,14 @@ bool FakeRtc::write(const telemetry::CivilTime& malaysianTime) {
 
 std::optional<std::int64_t> FakeNetworkTime::takeSyncedEpoch() {
   SimulatedNetwork& network = world_.network;
-  const bool reachable = world_.connected() && network.internet && network.timeServer;
+  const bool reachable = world_.online() && network.timeServer;
   if (!reachable || world_.now() < network.nextTimeSync) return std::nullopt;
   network.nextTimeSync = world_.now() + timeSyncInterval;
   return world_.trueEpoch();
 }
 
 telemetry::RawMeasurement FakeMeters::read(std::size_t index) {
+  if (index == 0) world_.report("measured", [](JsonLine&) {});
   SimulatedMeter& meter = world_.meters.at(index);
   world_.spend(std::exchange(meter.hang, milliseconds{0}));
   world_.spend(meter.silent ? meterTimeout : meterReplyTime);
@@ -92,6 +93,7 @@ telemetry::HttpResponse FakeHttp::send(const telemetry::HttpRequest& request) {
         .text("url", request.url)
         .text("body", request.body)
         .number("status", response.status)
+        .number("pass", world_.pass)
         .number("took_ms", (world_.now() - started).count());
   });
   return response;
@@ -99,7 +101,7 @@ telemetry::HttpResponse FakeHttp::send(const telemetry::HttpRequest& request) {
 
 telemetry::HttpResponse FakeHttp::exchange(const telemetry::HttpRequest& request) {
   if (!world_.connected()) return {noReply, ""};
-  if (!world_.network.internet) {
+  if (!world_.online()) {
     world_.spend(nameLookupTimeout);
     return {noReply, ""};
   }
