@@ -10,9 +10,7 @@ constexpr Uptime timeBetweenMounts = 60s;
 
 }
 
-bool CardLog::mountWhenDue(Uptime now) {
-  return mounted_ || (now >= nextMount_ && mount(now));
-}
+bool CardLog::mountWhenDue(Uptime now) { return mounted_ || (now >= nextMount_ && mount(now)); }
 
 bool CardLog::mount(Uptime now) {
   nextMount_ = now + timeBetweenMounts;

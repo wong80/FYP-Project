@@ -81,8 +81,8 @@ void Recorder::recordReading(const Moment& moment, Uptime now) {
   noteMeters(latest_);
   const std::string row = readingRow(moment, latest_);
   print(row);
-  const bool logged = card_.append(readingsFile, row) ||
-                      (card_.mount(now) && card_.append(readingsFile, row));
+  const bool logged =
+      card_.append(readingsFile, row) || (card_.mount(now) && card_.append(readingsFile, row));
   if (!logged) ++readingsMissing_;
   noteCard(logged);
   if (moment.epoch && uplink_ && !waiting_.push(QueuedReading({*moment.epoch, latest_}))) {
