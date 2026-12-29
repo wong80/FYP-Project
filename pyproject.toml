@@ -1,0 +1,96 @@
+[project]
+name = "chiller-power-forecasting"
+version = "0.0.0"
+description = "Chiller power metering, forecasting service and research"
+requires-python = "==3.13.*"
+dependencies = ["chiller-forecast"]
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.179",
+    "import-linter>=2.18",
+    "jsonschema>=4.25",
+    "mypy>=2.5",
+    "pandas-stubs>=3.0",
+    "pixeltable-pgserver>=0.7.2",
+    "poethepoet>=0.49",
+    "pytest>=9.2",
+    "pytest-cov>=7.0",
+    "pytest-xdist>=3.8",
+    "ruff>=0.17",
+    "types-jsonschema>=4.25",
+    "types-pyyaml>=6.0",
+    "types-requests>=2.32",
+]
+
+[tool.uv]
+package = false
+required-version = ">=0.8"
+environments = [
+    "sys_platform == 'linux'",
+    "sys_platform == 'win32'",
+    "sys_platform == 'darwin'",
+]
+
+[tool.uv.workspace]
+members = ["service"]
+
+[tool.uv.sources]
+chiller-forecast = { workspace = true }
+
+[tool.poe]
+executor.type = "simple"
+
+[tool.poe.tasks.check]
+help = "Everything that must pass before a commit: format, lint, types, policy, tests"
+sequence = [["format-check", "lint", "types", "policy"], "test"]
+default_item_type = "ref"
+
+[tool.poe.tasks.fix]
+help = "Apply formatting and safe lint fixes"
+sequence = [{ cmd = "ruff check --fix ." }, { cmd = "ruff format ." }]
+
+[tool.poe.tasks.format-check]
+help = "Fail when a file is not formatted"
+cmd = "ruff format --check ."
+
+[tool.poe.tasks.lint]
+help = "Lint Python and check import boundaries"
+sequence = [{ cmd = "ruff check ." }, { cmd = "lint-imports" }]
+
+[tool.poe.tasks.types]
+help = "Type-check the service and the tools"
+cmd = "mypy"
+
+[tool.poe.tasks.policy]
+help = "Repository rules: no comments in code, documentation matches the code, guardrails have proofs"
+cmd = "python -m tools.policy"
+
+[tool.poe.tasks.test]
+help = "Fast, hermetic tests; extra arguments go to pytest"
+cmd = "pytest -n auto"
+
+[tool.pytest.ini_options]
+testpaths = ["service/tests", "tools/tests"]
+pythonpath = [".", "service/src"]
+addopts = "-q --strict-markers --strict-config -m 'not slow' --import-mode=importlib"
+xfail_strict = true
+filterwarnings = ["error"]
+markers = [
+    "slow: takes longer than ten seconds; run with -m slow",
+    "proves(*ids): names the guardrails or decisions a test is evidence for",
+]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["research"]
+
+[tool.ruff.lint]
+select = ["A", "B", "BLE", "C4", "DTZ", "E", "ERA", "F", "I", "N", "PERF", "PIE", "PT", "PTH", "RET", "RUF", "S", "SIM", "T20", "UP", "W"]
+ignore = ["S101"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+mypy_path = ["service/src"]
+files = ["service/src", "tools"]
