@@ -11,7 +11,7 @@ namespace {
 
 using namespace std::chrono_literals;
 
-constexpr Uptime networkTimeStaysBetterFor = 2h;
+constexpr Uptime networkTimeStaysBetterFor = 4h;
 constexpr Uptime timeBetweenRtcChecks = 1h;
 constexpr Uptime timeBetweenRtcSearches = 60s;
 constexpr std::int64_t toleratedSeconds = 1;
