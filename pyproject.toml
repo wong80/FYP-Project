@@ -71,6 +71,19 @@ cmd = "python -m tools.policy"
 help = "Fast, hermetic tests; extra arguments go to pytest"
 cmd = "pytest -n auto"
 
+[tool.poe.tasks.stack]
+help = "Start the real containers, train, replay and read every dashboard panel (needs Docker)"
+cmd = "pytest -m stack service/tests/stack"
+
+[tool.poe.tasks.commit-id]
+help = "Print the current commit"
+cmd = "git rev-parse HEAD"
+
+[tool.poe.tasks.up]
+help = "Build and start the stack in the background (needs Docker and .env)"
+cmd = "docker compose up --detach --build"
+uses = { GIT_SHA = "commit-id" }
+
 [tool.poe.tasks.mutants]
 help = "Make deliberate mistakes in a module and list those that the given tests miss"
 cmd = "python -m tools.mutants"
@@ -78,11 +91,12 @@ cmd = "python -m tools.mutants"
 [tool.pytest.ini_options]
 testpaths = ["firmware/tests", "service/tests", "tools/tests"]
 pythonpath = [".", "service/src"]
-addopts = "-q --strict-markers --strict-config -m 'not slow' --import-mode=importlib"
+addopts = "-q --strict-markers --strict-config -m 'not slow and not stack' --import-mode=importlib"
 xfail_strict = true
 filterwarnings = ["error"]
 markers = [
     "slow: takes longer than ten seconds; run with -m slow",
+    "stack: starts the real containers; run with poe stack",
     "proves(*ids): names the guardrails or decisions a test is evidence for",
 ]
 

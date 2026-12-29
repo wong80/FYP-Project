@@ -2,6 +2,7 @@ import json
 import re
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import pandas as pd
 import psycopg
@@ -62,7 +63,8 @@ def filled(database: Database) -> Database:
         store.add_readings("building_meter", readings.drop(hours[50:53]))
         rejected = readings.iloc[50:53].assign(reason="stuck_sensor")
         store.add_rejected("building_meter", rejected, run)
-        store.finish_run(run, "ok", {"rows_new": len(hours), "gap_hours": 3})
+        counts = {"rows_new": len(hours), "rows_quarantined": 3, "gap_hours": 2}
+        store.finish_run(run, "ok", counts)
         broken = store.start_run("building_meter")
         store.finish_run(broken, "failed", {}, "ConnectionError: no answer")
         store.add_forecasts(
@@ -94,7 +96,7 @@ def test_every_panel_shows_something_and_explains_itself(filled: Database, title
 
 
 def test_the_next_hour_and_the_live_model_are_shown(filled: Database) -> None:
-    [[forecast]] = ask(filled, "Next-hour forecast")
+    [[forecast]] = ask(filled, "Next hour")
     assert forecast["predicted_kw"] == 123.0
     [[model]] = ask(filled, "Live model")
     assert "4" in str(model["version"])
@@ -102,7 +104,7 @@ def test_the_next_hour_and_the_live_model_are_shown(filled: Database) -> None:
 
 @pytest.mark.proves("ADR-0011")
 def test_the_live_error_never_mixes_in_replayed_hours(filled: Database) -> None:
-    [[shown]] = ask(filled, "Live forecast error")
+    [[shown]] = ask(filled, "Live error")
     assert shown["mae"] == pytest.approx((100 * 4 + 10 * 40) / 110)
     [[replayed]] = ask(filled, "Replay error")
     assert replayed["mae"] == pytest.approx(10)
@@ -124,20 +126,58 @@ def test_the_rolling_error_starts_with_a_full_day_of_history(filled: Database) -
     assert first["Live"] == pytest.approx((21 * 4 + 3 * 40) / 24)
 
 
+@pytest.mark.proves("M1")
+def test_the_rolling_error_waits_for_half_a_day_of_forecasts(filled: Database) -> None:
+    hours = make_readings(24 * 14 + 10, start=str(START)).index
+    [rows] = ask(filled, "Rolling 24-hour error", start=hours[0], end=hours[40])
+    shown = [row["time"] for row in rows if row["Replay"] is not None]
+    assert len(rows) == 41
+    assert min(shown) == hours[11].tz_localize("Asia/Kuala_Lumpur")
+
+
 def test_a_broken_job_is_visible(filled: Database) -> None:
     [events] = ask(filled, "Model events")
     assert "OSError: disk full" in {row["Detail"] for row in events}
     assert any("14.4" in str(row["Detail"]) for row in events)
     [runs] = ask(filled, "Ingest runs")
-    assert runs[0]["Status"] == "failed"
-    assert runs[0]["Message"] == "ConnectionError: no answer"
+    assert [(run["Status"], run["Result"]) for run in runs] == [
+        ("failed", "ConnectionError: no answer"),
+        ("ok", "346 new, 3 refused, 2 h missing"),
+    ]
+
+
+def test_the_reasons_for_a_fallback_are_counted_or_said_to_be_none(filled: Database) -> None:
     [reasons] = ask(filled, "Why the fallback was used")
     assert reasons == [{"Reason": "readings_late", "Hours": 10}]
+    [quiet] = ask(filled, "Why the fallback was used", end=START + 24 * HOUR)
+    assert quiet == [{"Reason": "not used in this period", "Hours": 0}]
 
 
-def test_rows_waiting_for_review_are_listed(filled: Database) -> None:
+def test_rows_waiting_for_review_are_counted_and_listed(filled: Database) -> None:
     [rows] = ask(filled, "Quarantine to review")
     assert [row["Reason"] for row in rows] == ["stuck_sensor"] * 3
+    assert ask(filled, "To review") == [[{"rows": 3}]]
+    with psycopg.connect(filled.url) as connection:
+        connection.execute("UPDATE quarantine SET reviewed = true")
+    assert ask(filled, "To review") == [[{"rows": 0}]]
+
+
+def test_times_have_no_fractions_that_would_push_other_columns_away(filled: Database) -> None:
+    for title in ("Model events", "Ingest runs", "Quarantine to review"):
+        [rows] = ask(filled, title)
+        times = [value for row in rows for value in row.values() if hasattr(value, "microsecond")]
+        assert times
+        assert {time.microsecond for time in times} == {0}
+
+
+def test_tile_titles_fit_and_a_link_shows_the_bundled_data() -> None:
+    tiles = [panel for panel in PANELS.values() if panel["type"] == "stat"]
+    assert len(tiles) == 6
+    assert max(len(panel["title"]) for panel in tiles) <= 12
+    [link] = DASHBOARD["links"]
+    period = parse_qs(urlsplit(link["url"]).query)
+    assert period["from"] == ["2024-11-22T16:00:00.000Z"]
+    assert period["to"] == ["2024-12-07T16:00:00.000Z"]
 
 
 def test_panels_do_not_overlap_and_all_use_the_read_only_source() -> None:

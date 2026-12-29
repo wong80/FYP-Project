@@ -154,6 +154,6 @@ def test_files_used_inside_containers_keep_unix_line_endings_on_windows() -> Non
 def test_the_dashboard_turns_red_exactly_when_forecasts_fall_back() -> None:
     folder = ROOT / "deploy" / "grafana" / "dashboards"
     board = json.loads((folder / "chiller-forecast.json").read_text("utf-8"))
-    [panel] = [panel for panel in board["panels"] if panel["title"] == "Latest reading"]
+    [panel] = [panel for panel in board["panels"] if panel["title"] == "Data age"]
     red = panel["fieldConfig"]["defaults"]["thresholds"]["steps"][-1]["value"]
     assert red == (Guardrails.load().scoring.max_delay_hours + 1) * 3600
