@@ -354,7 +354,8 @@ def test_a_rejected_workflow_change_is_explained(automation: Automation) -> None
     )
     hook = automation.sandbox.remote / "hooks/pre-receive"
     hook.write_text(
-        "#!/bin/sh\necho 'refusing to allow a GitHub App to update workflow' >&2\nexit 1\n"
+        "#!/bin/sh\necho 'refusing to allow a GitHub App to update workflow' >&2\nexit 1\n",
+        newline="\n",
     )
     hook.chmod(0o755)
     result = automation.start()

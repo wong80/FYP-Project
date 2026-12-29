@@ -2,6 +2,7 @@ import re
 from collections.abc import Collection, Iterator
 from pathlib import Path
 
+from tools.policy.files import is_ignored
 from tools.policy.findings import Finding
 from tools.policy.markdown import inline_code, read_lines, slugs, without_code
 
@@ -80,7 +81,7 @@ def missing_paths(
                     continue
                 if mentioned.split("/", 1)[0] not in top_level:
                     continue
-                if not (root / mentioned).exists():
+                if not (root / mentioned).exists() and not is_ignored(root, mentioned):
                     message = f"path does not exist: {mentioned}"
                     found.append(Finding(document, line.number, message))
     return found

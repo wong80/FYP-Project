@@ -12,20 +12,21 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 SETTINGS: dict[str, Any] = json.loads((REPOSITORY / ".claude" / "settings.json").read_text("utf-8"))
 
 
-def run(command: list[str], edited: Path) -> subprocess.CompletedProcess[str]:
-    event = {"tool_name": "Edit", "tool_input": {"file_path": str(edited)}}
+def run(command: list[str], edited: Path, text: str = "") -> subprocess.CompletedProcess[str]:
+    event = {"tool_name": "Edit", "tool_input": {"file_path": str(edited), "new_string": text}}
     return subprocess.run(
         command,
         cwd=REPOSITORY,
-        input=json.dumps(event),
+        input=json.dumps(event, ensure_ascii=False),
         capture_output=True,
         text=True,
         encoding="utf-8",
     )
 
 
-def after_edit(root: Path, edited: Path) -> subprocess.CompletedProcess[str]:
-    return run([sys.executable, "-m", "tools.policy", "--root", str(root), "--hook"], edited)
+def after_edit(root: Path, edited: Path, text: str = "") -> subprocess.CompletedProcess[str]:
+    command = [sys.executable, "-m", "tools.policy", "--root", str(root), "--hook"]
+    return run(command, edited, text)
 
 
 @pytest.fixture
@@ -43,6 +44,18 @@ def test_an_agent_hears_about_a_comment_right_after_writing_it(root: Path) -> No
     result = after_edit(root, edited)
     assert result.returncode == 2
     assert "example.py:2: comment in code: # why" in result.stderr
+
+
+@pytest.mark.parametrize("name", ["größe.py", "模型.py"])
+@pytest.mark.parametrize("text", ["x", "“quoted”"])
+def test_names_and_texts_in_any_language_are_understood_on_windows(
+    root: Path, monkeypatch: pytest.MonkeyPatch, name: str, text: str
+) -> None:
+    monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
+    edited = root / name
+    edited.write_text("x = 1  # why\n", encoding="utf-8")
+    result = after_edit(root, edited, text)
+    assert (result.returncode, result.stderr) == (2, f"{name}:1: comment in code: # why\n")
 
 
 @pytest.mark.parametrize("name", ["clean.py", "local.py", "missing.py", "../outside.py"])

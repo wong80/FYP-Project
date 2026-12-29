@@ -18,6 +18,7 @@ from tools.dependabot.plan import (
 )
 from tools.dependabot.requirements import normalise, raise_requirement, requirement_name
 
+OTHER_LOCKS = ("poetry.lock", "pdm.lock")
 PROBE = "a declared requirement"
 LINE = re.compile(r"[ \t]*#[^\n]*|(?:\\\r?\n|[^\n])+")
 ENTRY = re.compile(
@@ -40,6 +41,10 @@ def plan(target: Target, files: Files) -> Plan | Skip:
         return Skip(f"{manifest} is not a kind of file this tool can change")
     if files.read(manifest) is None:
         return missing(manifest)
+    if PurePosixPath(manifest).name == "pyproject.toml":
+        for lock in (beside(manifest, other) for other in OTHER_LOCKS):
+            if files.read(lock) is not None:
+                return Skip(f"{manifest} is locked by {lock}, which this tool cannot update")
     changes = raise_in(target, files, [manifest, beside(manifest, "constraints.txt")])
     if not changes.raised:
         return not_declared(target, manifest)

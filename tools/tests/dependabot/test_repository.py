@@ -47,9 +47,15 @@ def test_files_come_from_the_remote_commit_and_not_from_the_working_tree(sandbox
 
 
 def test_only_regular_files_are_read(sandbox: Sandbox) -> None:
-    sandbox.link("link.txt", "/etc/hostname")
-    commit = sandbox.publish({"folder/a.txt": "1", "*.txt": "star", ":(top)a": "magic"})
-    files = Repository(sandbox.check_out(), run).files(commit)
+    sandbox.publish({"folder/a.txt": "1"})
+    commit = sandbox.publish_without_files(
+        {
+            "link.txt": ("120000", "/etc/hostname"),
+            "*.txt": ("100644", "star"),
+            ":(top)a": ("100644", "magic"),
+        }
+    )
+    files = Repository(sandbox.check_out("--no-checkout"), run).files(commit)
     assert [files.read(path) for path in ("link.txt", "folder", "missing", "folder/b")] == [
         None,
         None,

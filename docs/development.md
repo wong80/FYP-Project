@@ -43,7 +43,7 @@ uv run poe check
 |---|---|---|---|
 | `uv run poe check` | nothing | 2 minutes | Linux and Windows |
 | `uv run poe evidence --check` | nothing | 1 minute | Linux and Windows |
-| `uv run --extra mljar poe test -m slow` | nothing | 2 minutes | Linux |
+| `uv run --extra mljar poe test -m slow` | the Python package index | 2 minutes | Linux |
 | `uv run poe stack` | Docker | 3 minutes | Linux |
 | `uv run poe firmware-build` | the PlatformIO registry | 5 minutes at first | Linux, all five programs |
 
@@ -106,7 +106,8 @@ These versions are pinned in other places:
 |---|---|
 | uv, Python and supercronic with its checksums | `service/Dockerfile` |
 | uv for CI | `.github/workflows` |
-| TimescaleDB and Grafana | `docker-compose.yml` |
+| TimescaleDB | `docker-compose.yml`, `.github/workflows/ci.yml` and the command [above](#what-runs-where) |
+| Grafana | `docker-compose.yml` |
 | PlatformIO | `pyproject.toml`, task `firmware-build` |
 | ESP32 platform and libraries | `firmware/platformio.ini` |
 | GitHub actions, by commit | `.github/workflows` |

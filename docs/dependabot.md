@@ -1,6 +1,6 @@
 # Dependabot auto-fix
 
-Reads the open Dependabot alerts of a repository and opens one pull request per vulnerable package. The code is in `tools/dependabot`, the schedule in `.github/workflows/dependabot-auto-fix.yml`.
+Reads the open Dependabot alerts of a repository and opens one pull request per vulnerable package and file. The code is in `tools/dependabot`, the schedule in `.github/workflows/dependabot-auto-fix.yml`.
 
 ## See what it would do
 
@@ -44,8 +44,8 @@ After running a package manager it looks at the files again and opens a pull req
 |---|---|---|
 | `opened` | A new pull request | Review it. Select **Approve workflows to run** to start its checks |
 | `planned` | Dry run only | None |
-| `skipped` | Fixed already, or a pull request exists | None |
-| `needs attention` | The tool cannot change this file | Fix it by hand or dismiss the alert |
+| `skipped` | Fixed already, or a pull request exists | None. If that pull request was closed, dismiss the alert or delete the branch |
+| `needs attention` | The tool cannot change this file, or both branches for this package are in use | Fix it by hand or dismiss the alert. Or merge a pull request first |
 | `failed` | Something went wrong, the reason follows | Read the reason. The run ends with an error |
 
 Alerts below the chosen severities, alerts without a patched version and indirect dependencies that are in no lock file are counted and left alone.

@@ -16,7 +16,7 @@ def policy(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
         [sys.executable, "-m", "tools.policy", "--root", str(root), *arguments],
         cwd=REPOSITORY,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
 
@@ -46,12 +46,35 @@ def test_findings_are_printed_as_locations_and_fail_the_command(tmp_path: Path) 
     assert "bad.md:1: unknown poe task 'gone'" in result.stdout
 
 
+def test_findings_in_any_language_are_printed_on_windows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PYTHONIOENCODING", "cp1252")
+    make_repository(tmp_path)
+    (tmp_path / "bad.py").write_text("x = 1  # a → b\n", encoding="utf-8")
+    result = policy(tmp_path)
+    assert "bad.py:1: comment in code: # a → b" in result.stdout
+
+
 def test_ignored_and_deleted_files_are_skipped(tmp_path: Path) -> None:
     make_repository(tmp_path)
     (tmp_path / ".gitignore").write_text("ignored.py\n", encoding="utf-8")
     (tmp_path / "ignored.py").write_text("x = 1  # why\n", encoding="utf-8")
     (tmp_path / "ok.py").unlink()
     assert policy(tmp_path).returncode == 0
+
+
+@pytest.mark.parametrize(("documented", "code"), [("deploy/key.json", 0), ("deploy/gone.json", 1)])
+def test_a_documented_file_may_be_missing_only_when_git_ignores_it(
+    tmp_path: Path, documented: str, code: int
+) -> None:
+    make_repository(tmp_path)
+    (tmp_path / "deploy").mkdir()
+    (tmp_path / "deploy" / "compose.yml").write_text("a: 1\n", encoding="utf-8")
+    (tmp_path / ".gitignore").write_text("deploy/key.json\n", encoding="utf-8")
+    (tmp_path / "README.md").write_text(f"Save it as `{documented}`.\n", encoding="utf-8")
+    result = policy(tmp_path)
+    assert result.returncode == code, result.stdout
 
 
 def test_checking_named_files_only_runs_the_fast_per_file_rules(tmp_path: Path) -> None:

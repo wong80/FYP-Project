@@ -5,8 +5,9 @@ import sys
 import tomllib
 from collections.abc import Collection, Sequence
 from fnmatch import fnmatch
+from io import TextIOWrapper
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from tools.policy.comments import find_comments
 from tools.policy.docs import broken_links, missing_paths, unknown_commands
@@ -83,8 +84,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     options = parser.parse_args(argv)
     root = options.root.resolve()
+    for stream in (sys.stdout, sys.stderr):
+        cast(TextIOWrapper, stream).reconfigure(encoding="utf-8")
     if options.hook:
-        return check_edit(root, json.load(sys.stdin))
+        return check_edit(root, json.load(sys.stdin.buffer))
     if options.paths:
         paths = options.paths
         found = check_files(root, paths)

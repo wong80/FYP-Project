@@ -36,8 +36,26 @@ class Sandbox:
         self.git(self._author, "checkout", "--quiet", self.default_branch)
         return commit
 
-    def link(self, path: str, destination: str) -> None:
-        (self._author / path).symlink_to(destination)
+    def publish_without_files(self, entries: Mapping[str, tuple[str, str]]) -> str:
+        branch = f"refs/heads/{self.default_branch}"
+        listing = self.git(self.remote, "ls-tree", branch).splitlines()
+        for name, (mode, content) in entries.items():
+            blob = self._store(content, "hash-object", "-w", "--stdin")
+            listing.append(f"{mode} blob {blob}\t{name}")
+        tree = self._store("\n".join(listing) + "\n", "mktree")
+        commit = self.git(self.remote, "commit-tree", tree, "-p", branch, "-m", "Publish")
+        self.git(self.remote, "update-ref", branch, commit)
+        return commit
+
+    def _store(self, content: str, *arguments: str) -> str:
+        stored = subprocess.run(
+            ["git", *arguments],
+            cwd=self.remote,
+            input=content.encode(),
+            check=True,
+            capture_output=True,
+        )
+        return stored.stdout.decode().strip()
 
     def merge(self, branch: str) -> None:
         main = f"refs/heads/{self.default_branch}"
