@@ -4,7 +4,7 @@ datasources:
     uid: timescale
     type: grafana-postgresql-datasource
     url: db:5432
-    user: grafana_reader          # read-only role (deploy/db-init/10-roles.sh)
+    user: grafana_reader
     isDefault: true
     jsonData:
       database: chiller

@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from chiller_forecast.cli import build_parser
+from chiller_forecast.config import Guardrails
 
 ROOT = Path(__file__).resolve().parents[3]
 COMPOSE_TEXT = (ROOT / "docker-compose.yml").read_text("utf-8")
@@ -147,3 +148,12 @@ def test_files_used_inside_containers_keep_unix_line_endings_on_windows() -> Non
     assert "* text=auto eol=lf" in (ROOT / ".gitattributes").read_text("utf-8").splitlines()
     for path in [ROOT / "service" / "crontab", *(ROOT / "deploy" / "db-init").iterdir()]:
         assert b"\r" not in path.read_bytes()
+
+
+@pytest.mark.proves("M4")
+def test_the_dashboard_turns_red_exactly_when_forecasts_fall_back() -> None:
+    folder = ROOT / "deploy" / "grafana" / "dashboards"
+    board = json.loads((folder / "chiller-forecast.json").read_text("utf-8"))
+    [panel] = [panel for panel in board["panels"] if panel["title"] == "Latest reading"]
+    red = panel["fieldConfig"]["defaults"]["thresholds"]["steps"][-1]["value"]
+    assert red == (Guardrails.load().scoring.max_delay_hours + 1) * 3600

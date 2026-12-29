@@ -1,0 +1,8 @@
+*
+!pyproject.toml
+!uv.lock
+!service/README.md
+!service/crontab
+!service/pyproject.toml
+!service/src
+**/__pycache__
