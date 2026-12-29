@@ -54,6 +54,6 @@ def compile_cpp(sources: Iterable[Path], output: Path, *flags: str) -> Path:
 
 
 def compile_objects(sources: Iterable[Path], folder: Path, *flags: str) -> list[Path]:
-    folder.mkdir()
+    folder.mkdir(exist_ok=True)
     run_compiler([*flags, "-c", *(str(source) for source in sources)], folder)
     return sorted(folder.iterdir())

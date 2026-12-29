@@ -1,22 +1,17 @@
-#ifndef OLED_H_
-#define OLED_H_
+#pragma once
 
-#include <Wire.h>
-#include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
-#include <RTClib.h>
+#include <Wire.h>
 
-class I2C_Dev{
-private:
-    Adafruit_SSD1306 display = Adafruit_SSD1306(128, 64, &Wire, -1);
-    RTC_DS3231 rtc; 
-public:
-    I2C_Dev();
-    void initRTC();
-    void initOLED();
-    void displayStatus(double voltage1, double voltage2, double voltage3);
-    String updateTime();
+#include "telemetry/ports.h"
+
+class OledScreen : public telemetry::Screen {
+ public:
+  bool show(const telemetry::ScreenPage& page) override;
+
+ private:
+  bool start();
+
+  Adafruit_SSD1306 display_{128, 64, &Wire, -1};
+  bool started_ = false;
 };
-
-
-#endif

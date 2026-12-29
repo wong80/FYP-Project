@@ -1,72 +1,48 @@
-#include "UART.h"
+#include "drivers/pzem_meters.h"
 
-static UART *instance = NULL;
+#include <esp_log.h>
 
-UART::UART(){
-    instance = this;
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
+namespace {
+
+constexpr std::uint32_t libraryAnswersFromMemoryUntil = 200;
+
+bool isConsole(const MeterPort& meter) { return &meter.port == &Serial; }
+
+void silenceSystemMessages() {
+  esp_log_level_set("*", ESP_LOG_NONE);
+  Serial.setDebugOutput(false);
 }
 
-std::tuple<float,float,float,float,float,float,float,float,float> UART::results(){
-    // CONSOLE_SERIAL.print("Voltage (1): ");
-    // CONSOLE_SERIAL.print(pzem1.voltage());
-    // CONSOLE_SERIAL.println("V");
-    // CONSOLE_SERIAL.print("Current (1): ");
-    // CONSOLE_SERIAL.print(pzem1.current());
-    // CONSOLE_SERIAL.println("A");
-    // CONSOLE_SERIAL.print("Power (1): ");
-    // CONSOLE_SERIAL.print(pzem1.power());
-    // CONSOLE_SERIAL.println("W");
-    // CONSOLE_SERIAL.print("Voltage (1): ");
-    // CONSOLE_SERIAL.print(pzem2.voltage());
-    // CONSOLE_SERIAL.println("V");
-    // CONSOLE_SERIAL.print("Current (2): ");
-    // CONSOLE_SERIAL.print(pzem2.current());
-    // CONSOLE_SERIAL.println("A");
-    // CONSOLE_SERIAL.print("Power (2): ");
-    // CONSOLE_SERIAL.print(pzem2.power());
-    // CONSOLE_SERIAL.println("W");
-  return std::make_tuple(pzem1.voltage(), pzem1.current(),pzem1.power(),
-                          pzem2.voltage(),pzem2.current(),pzem2.power(),
-                          pzem3.voltage(),pzem3.current(),pzem3.power()
+void waitUntilLibraryAsksTheMeter() {
+  const auto uptime = static_cast<std::uint32_t>(millis());
+  if (uptime <= libraryAnswersFromMemoryUntil) delay(libraryAnswersFromMemoryUntil - uptime + 1);
+}
 
-  );
+void dropOldBytes(HardwareSerial& port) {
+  while (port.available() > 0) port.read();
+}
 
 }
 
+PzemMeters::PzemMeters(const std::vector<MeterPort>& ports)
+    : occupyConsolePort_(std::any_of(ports.begin(), ports.end(), isConsole)) {
+  if (occupyConsolePort_) silenceSystemMessages();
+  for (const auto& [port, wiring] : ports) {
+    const auto receive = static_cast<std::uint8_t>(wiring.receive);
+    const auto transmit = static_cast<std::uint8_t>(wiring.transmit);
+    meters_.push_back({&port, PZEM004Tv30(port, receive, transmit)});
+  }
+  waitUntilLibraryAsksTheMeter();
+}
 
-// float UART::voltage(){
-//   float voltage = pzem.voltage();
-//   if (voltage != NAN) {
-//     // CONSOLE_SERIAL.print("Voltage: ");
-//     // CONSOLE_SERIAL.print(voltage);
-//     // CONSOLE_SERIAL.println("V");
-//   } else {
-//     CONSOLE_SERIAL.println("Error reading voltage");
-//   }
-//   return voltage;
-// }
-
-// float UART::current(){
-//   float current = pzem.current();
-//   if (current != NAN) {
-//     // CONSOLE_SERIAL.print("Current: ");
-//     // CONSOLE_SERIAL.print(current);
-//     // CONSOLE_SERIAL.println("A");
-//   } else {
-//     CONSOLE_SERIAL.println("Error reading current");
-//   }
-//   return current;
-
-// }
-
-// float UART::power(){
-//     float power = pzem.power();
-//   if (power != NAN) {
-//     // CONSOLE_SERIAL.print("Power: ");
-//     // CONSOLE_SERIAL.print(power);
-//     // CONSOLE_SERIAL.println("W");
-//   } else {
-//     CONSOLE_SERIAL.println("Error reading power");
-//   }
-//   return power;
-// }
+telemetry::RawMeasurement PzemMeters::read(std::size_t index) {
+  Meter& meter = meters_.at(index);
+  dropOldBytes(*meter.port);
+  const float volts = meter.device.voltage();
+  if (std::isnan(volts)) return {NAN, NAN, NAN};
+  return {volts, meter.device.current(), meter.device.power()};
+}

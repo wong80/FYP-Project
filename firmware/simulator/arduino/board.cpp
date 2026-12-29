@@ -34,8 +34,8 @@ SPIClass SPI;
 SDFS SD;
 WiFiClass WiFi;
 
-extern const std::uint8_t certificateBundle[];
-const std::uint8_t certificateBundle[] = {0, 0};
+extern const std::uint8_t trustedRoots[] asm("_binary_x509_crt_bundle_start");
+const std::uint8_t trustedRoots[] = {0, 0};
 
 namespace board {
 
@@ -135,6 +135,11 @@ std::ostream& say() { return std::cout << state().milliseconds << ' '; }
 using board::say;
 using board::state;
 
+bool reserveLoopStack(std::size_t bytes) {
+  state().loopStack = bytes;
+  return true;
+}
+
 unsigned long millis() { return static_cast<unsigned long>(state().milliseconds); }
 
 void delay(std::uint32_t milliseconds) {
@@ -142,8 +147,8 @@ void delay(std::uint32_t milliseconds) {
   board::answerTimeRequest();
 }
 
-void configTime(long offset, int daylight, const char*, const char*, const char*) {
-  say() << "ntp start offset=" << offset + daylight << "\n";
+void configTime(long offset, int summerTime, const char*, const char*, const char*) {
+  say() << "ntp start offset=" << offset + summerTime << "\n";
   state().networkTimeStarted = true;
 }
 
@@ -170,12 +175,18 @@ int HardwareSerial::read() {
 }
 
 std::size_t HardwareSerial::write(const std::uint8_t* bytes, std::size_t size) {
-  say() << "uart" << number_ << " text " << std::string(reinterpret_cast<const char*>(bytes), size)
-        << "\n";
+  std::string& line = state().unfinishedLine[number_];
+  for (const std::uint8_t* byte = bytes; byte != bytes + size; ++byte) {
+    if (*byte != '\n') {
+      line += static_cast<char>(*byte);
+    } else {
+      say() << "uart" << number_ << " text " << std::exchange(line, "") << "\n";
+    }
+  }
   return size;
 }
 
-std::size_t HardwareSerial::println(const char* text) { return write(text); }
+std::size_t HardwareSerial::println(const char* text) { return write(text) + write("\n"); }
 
 std::size_t HardwareSerial::printf(const char* format, ...) {
   std::array<char, 256> text{};
@@ -398,7 +409,7 @@ int main(int argumentCount, char** arguments) {
   say() << "loop\n";
   std::uint64_t passes = 0;
   for (; state().milliseconds < seconds * 1000; ++passes) loop();
-  say() << "stack " << getArduinoLoopTaskStackSize() << "\n";
+  say() << "stack " << state().loopStack << "\n";
   say() << "finished after " << passes << " passes and " << state().watchdogFeeds << " feeds\n";
   return 0;
 }

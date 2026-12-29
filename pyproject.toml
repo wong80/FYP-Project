@@ -71,6 +71,10 @@ cmd = "python -m tools.policy"
 help = "Fast, hermetic tests; extra arguments go to pytest"
 cmd = "pytest -n auto"
 
+[tool.poe.tasks.firmware-build]
+help = "Build the ESP32 firmware with the pinned PlatformIO; extra arguments go to pio run"
+cmd = "uvx --python 3.13 platformio@6.2.0 run --project-dir firmware"
+
 [tool.pytest.ini_options]
 testpaths = ["firmware/tests", "service/tests", "tools/tests"]
 pythonpath = [".", "service/src"]

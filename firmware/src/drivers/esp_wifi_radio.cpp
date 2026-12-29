@@ -1,86 +1,39 @@
-#include "Network.h"
-#include "addons/TokenHelper.h"
-#include "addons/RTDBHelper.h"
-#include "secrets.h"
+#include "drivers/esp_wifi_radio.h"
 
-static Network *instance = NULL;
-int firebase_id = 0;
+#include <WiFi.h>
+#include <esp_wpa2.h>
 
-Network::Network(){
-  instance = this;
+namespace {
+
+void joinWithEnterpriseLogin(const EnterpriseLogin& login) {
+  if (!login.certificate.empty()) {
+    const auto* text = reinterpret_cast<const unsigned char*>(login.certificate.c_str());
+    esp_wifi_sta_wpa2_ent_set_ca_cert(text, static_cast<int>(login.certificate.size() + 1));
+  }
+  WiFi.begin(login.network.c_str(), WPA2_AUTH_PEAP, login.identity.c_str(), login.username.c_str(),
+             login.password.c_str());
 }
 
+void joinWithPassword(const PersonalLogin& login) {
+  esp_wifi_sta_wpa2_ent_disable();
+  WiFi.begin(login.network.c_str(), login.password.empty() ? nullptr : login.password.c_str());
+}
 
-void Network::initWiFi(){
+}
 
-  WiFi.begin(ssid, WPA2_AUTH_PEAP, EAP_IDENTITY, EAP_USERNAME, EAP_PASSWORD);
-  Serial.print("Connecting to WiFi ..");
-  while (WiFi.status() != WL_CONNECTED) {
-    Serial.print('.');
-    delay(1000);
+EspWifiRadio::EspWifiRadio(const Credentials& credentials)
+    : eduroam_(credentials.eduroam), privateNetwork_(credentials.privateNetwork) {}
+
+void EspWifiRadio::join(telemetry::WifiNetwork network) {
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(false);
+  if (network == telemetry::WifiNetwork::eduroam && eduroam_) joinWithEnterpriseLogin(*eduroam_);
+  if (network == telemetry::WifiNetwork::privateNetwork && privateNetwork_) {
+    joinWithPassword(*privateNetwork_);
   }
-  Serial.println(WiFi.localIP());
-  Serial.println();
-  instance->initFirebase();
-};
+}
 
-void Network::initFirebase(){
-  // Assign the api key (required)
-  config.api_key = API_KEY;
+void EspWifiRadio::leave() { WiFi.disconnect(); }
 
-  // Assign the user sign in credentials
-  auth.user.email = USER_EMAIL;
-  auth.user.password = USER_PASSWORD;
-
-  // Assign the RTDB URL (required)
-  config.database_url = DATABASE_URL;
-
-  Firebase.reconnectWiFi(true);
-  fbdo.setResponseSize(4096);
-
-  // Assign the callback function for the long running token generation task */
-  // config.token_status_callback = tokenStatusCallback; //see addons/TokenHelper.h
-
-  // Assign the maximum retry of token generation
-  config.max_token_generation_retry = 5;
-
-  // Initialize the library with the Firebase authen and config
-  Firebase.begin(&config, &auth);
-
-  // Getting the user UID might take a few seconds
-  Serial.println("Getting User UID");
-  while ((auth.token.uid) == "") {
-    Serial.print('.');
-    delay(1000);
-  }
-  // Print user UID
-  uid = auth.token.uid.c_str();
-  Serial.print("User UID: ");
-  Serial.println(uid);
-
-  // Update database path
-  databasePath = "/UsersData/" + uid + "/readings";
-
-};
-
-void Network::RTDBUpdate(String timestamp, double voltage1, double current1, double power1, double voltage2, double current2, double power2, double voltage3, double current3, double power3){
-   // Send new readings to database
-  if (Firebase.ready() && (millis() - sendDataPrevMillis > timerDelay || sendDataPrevMillis == 0)){
-    sendDataPrevMillis = millis();
-
-    parentPath= databasePath + "/" + String(firebase_id);
-    json.set(timePath, String(timestamp));
-    json.set(voltPath1.c_str(), String(voltage1));
-    json.set(currPath1.c_str(), String(current1));
-    json.set(powerPath1.c_str(), String(power1));
-    json.set(voltPath2.c_str(), String(voltage2));
-    json.set(currPath2.c_str(), String(current2));
-    json.set(powerPath2.c_str(), String(power2));
-    json.set(voltPath3.c_str(), String(voltage3));
-    json.set(currPath3.c_str(), String(current3));
-    json.set(powerPath3.c_str(), String(power3));
-    Serial.printf("Set json... %s\n", Firebase.RTDB.setJSON(&fbdo, parentPath.c_str(), &json) ? "ok" : fbdo.errorReason().c_str());
-    firebase_id++;
-  }
-  
-};
+bool EspWifiRadio::connected() { return WiFi.isConnected(); }

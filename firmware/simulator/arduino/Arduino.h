@@ -8,9 +8,9 @@
 
 #define SERIAL_8N1 0x800001c
 #define SET_LOOP_TASK_STACK_SIZE(size) \
-  std::size_t getArduinoLoopTaskStackSize() { return size; }
+  [[maybe_unused]] static const bool loopStackIsReserved = reserveLoopStack(size);
 
-std::size_t getArduinoLoopTaskStackSize();
+bool reserveLoopStack(std::size_t bytes);
 unsigned long millis();
 void delay(std::uint32_t milliseconds);
 void configTime(long offset, int daylight, const char* first, const char* second = nullptr,

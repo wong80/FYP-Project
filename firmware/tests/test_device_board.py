@@ -1,6 +1,5 @@
 import json
 import re
-from pathlib import Path
 
 import pytest
 
@@ -102,7 +101,7 @@ def test_a_minute_is_measured_uploaded_and_shown(three_phase: Board) -> None:
     assert method == "PUT"
     assert url == (
         f"https://example.invalid/UsersData/device-uid/readings/{stored}.json"
-        "?print=silent&auth=token-1"
+        "?auth=token-1&print=silent"
     )
     assert json.loads(body)["voltage1"] == 240.1
     assert json.loads(body)["current3"] == 398.75
@@ -225,9 +224,10 @@ def test_an_open_private_network_needs_no_password(boards: BoardBuilder) -> None
 
 
 def test_real_secrets_of_the_developer_never_reach_a_host_test(three_phase: Board) -> None:
-    include = Path(three_phase.program).parent / "include"
-    assert sorted(path.name for path in include.iterdir()) == [
+    assert three_phase.include != INCLUDE
+    assert sorted(path.name for path in three_phase.include.iterdir()) == [
         "pins.h",
         "secrets.example.h",
         "secrets.h",
     ]
+    assert "campus-word" in (three_phase.include / "secrets.h").read_text(encoding="utf-8")

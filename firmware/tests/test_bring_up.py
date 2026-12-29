@@ -6,7 +6,7 @@ from firmware.tests.device import Board, BoardBuilder, BoardLog
 
 
 def printed(log: BoardLog) -> list[str]:
-    return [text.removeprefix("uart0 text ").strip() for text in log.about("uart0 text")]
+    return [text.removeprefix("uart0 text ") for text in log.about("uart0 text")]
 
 
 @pytest.fixture(scope="session")

@@ -1,0 +1,10 @@
+{
+  "name": "telemetry",
+  "version": "1.0.0",
+  "description": "Records meter readings offline first and uploads them when possible",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "flags": ["-Wall", "-Wextra"]
+  }
+}

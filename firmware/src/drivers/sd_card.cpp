@@ -1,71 +1,26 @@
-#include "SD_Card.h"
-#define SCK 18
-#define MISO 19
-#define MOSI 23
-#define CS 5
-static SDCARD *instance = NULL;
-int id = 0;
+#include "drivers/sd_card.h"
 
-SDCARD::SDCARD(){
-    instance =this;
-}
+#include <SD.h>
+#include <SPI.h>
 
-void SDCARD::initSD(){
+namespace {
 
-    if(!SD.begin(5)){
-        Serial.println("Card Mount Failed");
-        return;
-    }
-    uint8_t cardType = SD.cardType();
-
-    if(cardType == CARD_NONE){
-        Serial.println("No SD card attached");
-        return;
-    }
-
-    Serial.print("SD Card Type: ");
-    if(cardType == CARD_MMC){
-        Serial.println("MMC");
-    } else if(cardType == CARD_SD){
-        Serial.println("SDSC");
-    } else if(cardType == CARD_SDHC){
-        Serial.println("SDHC");
-    } else {
-        Serial.println("UNKNOWN");
-    }
-
-    uint64_t cardSize = SD.cardSize() / (1024 * 1024);
-    Serial.printf("SD Card Size: %lluMB\n", cardSize);
+constexpr const char* mountPoint = "/sd";
+constexpr std::uint32_t busFrequency = 4'000'000;
+constexpr std::uint64_t bytesPerMegabyte = 1024 * 1024;
 
 }
 
-void SDCARD::FileHeader(){
-    File dataFile = SD.open("/log.csv",FILE_WRITE);
-    if (dataFile){
-        dataFile.println(", , , ,");
-        String header = "ID,TimeStamp,Voltage1,Current1,Power1,Voltage2,Current2,Power2,Voltage3,Current3,Power3";
-        dataFile.println(header);
-        dataFile.close();
-        Serial.println(header);
-    }
-    else{
-        Serial.println("Couldnt Access File");
-    }
+SdCard::SdCard(const pins::CardPins& wiring) : StdioLogStore(mountPoint), wiring_(wiring) {}
+
+bool SdCard::mount() {
+  SPI.begin(static_cast<std::int8_t>(wiring_.clock), static_cast<std::int8_t>(wiring_.miso),
+            static_cast<std::int8_t>(wiring_.mosi), static_cast<std::int8_t>(wiring_.select));
+  return SD.begin(static_cast<std::uint8_t>(wiring_.select), SPI, busFrequency, mountPoint);
 }
 
-void SDCARD::logData(String timestamp, double voltage1, double current1, double power1, double voltage2, double current2, double power2,double voltage3, double current3, double power3){
-    
-    String DataString = String(id) + "," + String(timestamp) + "," + String(voltage1) + "," + String(current1)+ "," + String(power1) +"," +String(voltage2) + "," + String(current2)+ "," + String(power2) + "," + String(voltage3) + "," + String(current3) + "," + String(power3);
+void SdCard::unmount() { SD.end(); }
 
-    File dataFile = SD.open("/log.csv",FILE_APPEND);
-    if (dataFile){
-        dataFile.println(DataString);
-        dataFile.close();
-        Serial.println(DataString);
-    }
-    else{
-        Serial.println("Couldnt Access File");
-    }
-
-    id++;
+std::uint32_t SdCard::megabytes() const {
+  return static_cast<std::uint32_t>(SD.cardSize() / bytesPerMegabyte);
 }

@@ -1,21 +1,32 @@
+#include "drivers/sd_card.h"
+
 #include <Arduino.h>
-#include "SD_Card.h"
 
-SDCARD *sdcard;
+#include "pins.h"
 
-void initSD_Card(){
-  sdcard = new SDCARD();
-  sdcard->initSD();
+namespace {
+
+constexpr const char* checkFile = "/check.txt";
+
+void check(SdCard& card) {
+  if (!card.mount()) {
+    Serial.println("card: no answer");
+    return;
+  }
+  Serial.printf("card: %u MB\n", static_cast<unsigned>(card.megabytes()));
+  const bool written = card.append(checkFile, "written by check_sd_card\n");
+  Serial.println(written ? "write: ok" : "write: failed");
+  const bool readable = card.end(checkFile) == telemetry::FileEnd::completeLine;
+  Serial.println(readable ? "read: ok" : "read: failed");
+  card.unmount();
 }
 
-void setup() {
-  // put your setup code here, to run once:
- Serial.begin(115200);
- initSD_Card();
- sdcard->FileHeader();
 }
+
+void setup() { Serial.begin(115200); }
 
 void loop() {
-  sdcard->logData(500,123,123,412);
-  delay(1000);
+  static SdCard card(pins::card);
+  check(card);
+  delay(5000);
 }
