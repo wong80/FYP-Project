@@ -66,8 +66,11 @@ CivilTime malaysianTime(std::int64_t epoch) {
 
 std::string timestamp(std::int64_t epoch) {
   const CivilTime time = malaysianTime(epoch);
-  return padded(time.year, 4) + '-' + padded(time.month, 2) + '-' + padded(time.day, 2) + 'T' +
-         padded(time.hour, 2) + ':' + padded(time.minute, 2) + ':' + padded(time.second, 2) +
+  const auto digits = [](int number, std::size_t count) {
+    return padded(static_cast<std::uint64_t>(number), count);
+  };
+  return digits(time.year, 4) + '-' + digits(time.month, 2) + '-' + digits(time.day, 2) + 'T' +
+         digits(time.hour, 2) + ':' + digits(time.minute, 2) + ':' + digits(time.second, 2) +
          "+08:00";
 }
 

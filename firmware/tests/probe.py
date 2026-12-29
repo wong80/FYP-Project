@@ -24,7 +24,7 @@ class Probe:
             timeout=60,
         )
         assert result.returncode == 0, result.stderr
-        return [json.loads(line) for line in result.stdout.splitlines()]
+        return [json.loads(line) for line in result.stdout.rstrip("\n").split("\n")]
 
     def ask_one(self, question: str) -> dict[str, Any]:
         (answer,) = self.ask([question])

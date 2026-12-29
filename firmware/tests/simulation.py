@@ -72,4 +72,4 @@ class Simulator:
             timeout=120,
         )
         assert result.returncode == 0, result.stderr
-        return Report([json.loads(line) for line in result.stdout.splitlines()])
+        return Report([json.loads(line) for line in result.stdout.rstrip("\n").split("\n")])
