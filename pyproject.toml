@@ -101,4 +101,5 @@ select = ["A", "B", "BLE", "C4", "DTZ", "E", "F", "I", "N", "PERF", "PIE", "PT",
 python_version = "3.13"
 strict = true
 mypy_path = ["service/src"]
-files = ["service/src", "tools"]
+explicit_package_bases = true
+files = ["service/src", "tools", "firmware/tests"]
