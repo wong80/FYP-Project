@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
-from chiller_forecast.adapters.sd_log import read_sd_log
 
+from chiller_forecast.adapters.sd_log import read_sd_log
 from chiller_forecast.domain.validation import BatchRejectedError
 
 SAMPLES = Path(__file__).resolve().parents[3] / "contracts" / "samples"

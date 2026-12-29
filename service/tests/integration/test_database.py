@@ -5,9 +5,9 @@ import numpy as np
 import pandas as pd
 import psycopg
 import pytest
-from chiller_forecast.adapters.database import ChangedMigrationError, Database, migrations
 
 from chiller_forecast.adapters import database as module
+from chiller_forecast.adapters.database import ChangedMigrationError, Database, migrations
 from chiller_forecast.domain.columns import ENERGY, INDEX, TARGET
 
 HOUR = pd.Timedelta(hours=1)
