@@ -83,7 +83,28 @@ def test_a_wrong_clock_does_not_block_the_real_reading_that_comes_later(
     pd.testing.assert_frame_equal(stored(database), readings.loc[at], check_freq=False)
 
 
-def test_a_reviewed_row_is_checked_again(
+def test_a_reviewed_row_does_not_come_back(
+    database: Database, readings: pd.DataFrame, guardrails: Guardrails
+) -> None:
+    readings.loc[readings.index[40], TARGET] += 50
+    run(database, readings, guardrails)
+    with psycopg.connect(database.url) as connection:
+        connection.execute("UPDATE quarantine SET reviewed = true")
+    assert run(database, readings, guardrails).new == 0
+    assert quarantined(database) == [(1, "phase_sum_mismatch")]
+
+
+def test_corrected_values_are_accepted_without_a_review(
+    database: Database, readings: pd.DataFrame, guardrails: Guardrails
+) -> None:
+    wrong = readings.copy()
+    wrong.loc[readings.index[40], TARGET] += 50
+    assert run(database, wrong, guardrails).quarantined == 1
+    assert run(database, readings, guardrails).clean == 1
+    pd.testing.assert_frame_equal(stored(database), readings, check_freq=False)
+
+
+def test_a_row_removed_from_the_quarantine_is_checked_again(
     database: Database, readings: pd.DataFrame, guardrails: Guardrails
 ) -> None:
     at = readings.index[[40]]
@@ -93,7 +114,7 @@ def test_a_reviewed_row_is_checked_again(
     changed = guardrails.model_copy(update={"validation": relaxed})
     assert run(database, readings.loc[at], changed).new == 0
     with psycopg.connect(database.url) as connection:
-        connection.execute("UPDATE quarantine SET reviewed = true")
+        connection.execute("DELETE FROM quarantine")
     assert run(database, readings.loc[at], changed).clean == 1
 
 
