@@ -7,12 +7,7 @@ from typing import Any
 
 from tools.dependabot.__main__ import main
 from tools.dependabot.commands import CommandError, run
-from tools.tests.dependabot.fake_github import (
-    ALERTS_TOKEN,
-    REPOSITORY,
-    WORKFLOW_TOKEN,
-    FakeGitHub,
-)
+from tools.tests.dependabot.fake_github import REPOSITORY, TOKEN, FakeGitHub
 from tools.tests.dependabot.samples import payload
 from tools.tests.dependabot.sandbox import Sandbox
 
@@ -60,8 +55,7 @@ class Automation:
             "GITHUB_API_URL": self.server.url,
             "GITHUB_REPOSITORY": REPOSITORY,
             "GITHUB_SERVER_URL": "https://github.com",
-            "GITHUB_TOKEN": WORKFLOW_TOKEN,
-            "DEPENDABOT_ALERTS_TOKEN": ALERTS_TOKEN,
+            "GITHUB_TOKEN": TOKEN,
         }
 
     def publish(self, files: Mapping[str, str | bytes], *alerts: dict[str, Any]) -> None:

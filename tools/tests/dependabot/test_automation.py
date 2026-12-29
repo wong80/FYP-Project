@@ -4,13 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.tests.dependabot.fake_github import (
-    ALERTS_TOKEN,
-    RETIRED,
-    ROOT,
-    WORKFLOW_TOKEN,
-    Answer,
-)
+from tools.tests.dependabot.fake_github import RETIRED, ROOT, TOKEN, Answer
 from tools.tests.dependabot.harness import Automation, locks, minimist, npm_files
 from tools.tests.dependabot.samples import payload
 
@@ -37,16 +31,6 @@ def test_a_vulnerable_requirement_becomes_a_labelled_pull_request(automation: Au
     assert automation.server.labels == {100: ["dependencies", "security"]}
     assert labelled.path == f"{ROOT}/issues/100/labels"
     assert "https://github.com/octo/demo/pull/100" in result.log
-
-
-def test_the_alerts_token_only_reads_alerts(automation: Automation) -> None:
-    automation.publish({"requirements.txt": OLD}, payload())
-    automation.start()
-    used = {
-        request.path.rpartition("/")[2]: request.headers["authorization"].removeprefix("Bearer ")
-        for request in automation.server.received
-    }
-    assert used == {"alerts": ALERTS_TOKEN, "pulls": WORKFLOW_TOKEN, "labels": WORKFLOW_TOKEN}
 
 
 def test_a_second_run_does_not_propose_the_same_fix_again(automation: Automation) -> None:
@@ -331,33 +315,28 @@ def test_disabled_alerts_are_a_warning_and_not_a_failure(automation: Automation)
 
 def test_a_rejected_token_fails_the_run_and_is_not_printed(automation: Automation) -> None:
     automation.publish({"requirements.txt": OLD}, payload())
-    automation.environment["DEPENDABOT_ALERTS_TOKEN"] = RETIRED
+    automation.environment["GITHUB_TOKEN"] = RETIRED
     result = automation.start()
     assert result.code == 1
-    assert "expired or was revoked" in result.log
+    assert "rejected" in result.log
     assert RETIRED not in result.log + result.out
 
 
-def test_the_workflow_token_is_enough_once_it_may_read_alerts(automation: Automation) -> None:
+@pytest.mark.proves("ADR-0010")
+def test_a_missing_permission_names_the_line_to_add_to_the_workflow(automation: Automation) -> None:
     automation.publish({"requirements.txt": OLD}, payload())
-    automation.environment["DEPENDABOT_ALERTS_TOKEN"] = ""
-    assert automation.start().code == 1
-    automation.server.permissions[WORKFLOW_TOKEN].add("alerts")
-    assert automation.start().code == 0
-
-
-def test_a_token_pasted_with_a_line_break_still_works(automation: Automation) -> None:
-    automation.publish({"requirements.txt": OLD}, payload())
-    automation.environment["DEPENDABOT_ALERTS_TOKEN"] = f" {ALERTS_TOKEN}\n"
-    assert automation.start().code == 0
+    automation.server.permissions[TOKEN].remove("alerts")
+    result = automation.start()
+    assert result.code == 1
+    assert "vulnerability-alerts: read" in result.log
 
 
 def test_no_token_at_all_is_explained(automation: Automation) -> None:
     automation.publish({"requirements.txt": OLD}, payload())
-    automation.environment |= {"DEPENDABOT_ALERTS_TOKEN": "", "GITHUB_TOKEN": ""}
+    automation.environment["GITHUB_TOKEN"] = ""
     result = automation.start()
     assert result.code == 1
-    assert "DEPENDABOT_ALERTS_TOKEN" in result.log
+    assert "GITHUB_TOKEN" in result.log
 
 
 @pytest.mark.parametrize("name", ["", "demo", "octo/demo/more", "octo/../demo", "octo/demo?x=1"])
@@ -365,15 +344,6 @@ def test_a_repository_name_that_is_not_one_is_refused(automation: Automation, na
     automation.publish({"requirements.txt": OLD}, payload())
     assert automation.start(f"--repository={name}").code == 1
     assert automation.server.received == []
-
-
-def test_a_token_that_expires_soon_is_announced_before_it_fails(automation: Automation) -> None:
-    automation.publish({"requirements.txt": OLD})
-    automation.server.expires = "2001-01-01 00:00:00 UTC"
-    result = automation.start()
-    assert result.code == 0
-    assert "::warning" in result.log
-    assert "2001-01-01" in result.log
 
 
 def test_a_rejected_workflow_change_is_explained(automation: Automation) -> None:

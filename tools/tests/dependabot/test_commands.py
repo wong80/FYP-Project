@@ -18,7 +18,7 @@ def test_arguments_reach_the_program_as_they_are_and_no_shell_reads_them(tmp_pat
 
 
 def test_package_tools_never_see_a_token(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("GITHUB_TOKEN", "GH_TOKEN", "DEPENDABOT_ALERTS_TOKEN", "npm_config_token"):
+    for name in ("GITHUB_TOKEN", "GH_TOKEN", "UV_PUBLISH_TOKEN", "npm_config_token"):
         monkeypatch.setenv(name, "hidden")
     monkeypatch.setenv("NPM_CONFIG_REGISTRY", "https://registry.example.com")
     output = run([sys.executable, "-c", SHOW], tmp_path)

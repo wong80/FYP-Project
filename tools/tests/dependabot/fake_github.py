@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 
 REPOSITORY = "octo/demo"
 ROOT = f"/repos/{REPOSITORY}"
-ALERTS_TOKEN, WORKFLOW_TOKEN, RETIRED = "alerts-token", "workflow-token", "retired-token"
+TOKEN, RETIRED = "workflow-token", "retired-token"
 
 
 @dataclass(frozen=True)
@@ -34,9 +34,8 @@ class FakeGitHub:
         self.alerts: list[dict[str, Any]] = []
         self.pulls: list[dict[str, Any]] = []
         self.labels: dict[int, list[str]] = {}
-        self.permissions = {ALERTS_TOKEN: {"alerts"}, WORKFLOW_TOKEN: {"pulls", "labels"}}
+        self.permissions = {TOKEN: {"alerts", "pulls", "labels"}}
         self.answers: dict[tuple[str, str], Answer] = {}
-        self.expires: str | None = None
         self.page_size = 100
         self.remote: Path | None = None
         self.received: list[Received] = []
@@ -103,8 +102,6 @@ class FakeGitHub:
         handler.send_response(answer.status)
         for name, value in answer.headers.items():
             handler.send_header(name, value)
-        if self.expires:
-            handler.send_header("GitHub-Authentication-Token-Expiration", self.expires)
         handler.send_header("Content-Length", str(len(content)))
         handler.end_headers()
         handler.wfile.write(content)
@@ -117,7 +114,7 @@ class FakeGitHub:
         if needed not in self.permissions[token]:
             return Answer(
                 403,
-                {"message": "Resource not accessible by personal access token"},
+                {"message": "Resource not accessible by integration"},
                 {"X-Accepted-GitHub-Permissions": "vulnerability_alerts=read"},
             )
         match request.method, needed:
