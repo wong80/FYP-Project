@@ -37,6 +37,15 @@ def test_every_place_uses_the_same_python() -> None:
     assert set(images) == {python}
 
 
+@pytest.mark.proves("ADR-0010")
+def test_the_lock_file_can_be_updated_without_running_foreign_code() -> None:
+    locked = tomllib.loads((ROOT / "uv.lock").read_text("utf-8"))["package"]
+    foreign = [package for package in locked if "registry" in package["source"]]
+    source_only = {(p["name"], p["version"]) for p in foreign if not p.get("wheels")}
+    metadata = SETTINGS["tool"]["uv"].get("dependency-metadata", [])
+    assert {(entry["name"], entry["version"]) for entry in metadata} == source_only
+
+
 def commands(task: Any) -> Iterator[str]:
     for step in task.get("sequence", [task]):
         if isinstance(step, dict):

@@ -1,4 +1,5 @@
 import os
+import tarfile
 import tomllib
 import zipfile
 from collections.abc import Sequence
@@ -32,6 +33,36 @@ version = "1.0"
 requires-python = ">=3.12"
 dependencies = ["{requirement}"]
 """
+
+METADATA = '\n[[tool.uv.dependency-metadata]]\nname = "source-only"\nrequires-dist = []\n'
+BACKEND = """\
+from pathlib import Path
+
+Path({trace!r}).touch()
+
+
+def prepare_metadata_for_build_wheel(folder, settings=None):
+    info = Path(folder) / "source_only-1.0.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text("Metadata-Version: 2.1\\nName: source-only\\nVersion: 1.0\\n")
+    return info.name
+"""
+
+
+def source_only(trace: Path) -> bytes:
+    build = '[build-system]\nrequires = []\nbuild-backend = "backend"\nbackend-path = ["."]\n'
+    files = {
+        "PKG-INFO": "Metadata-Version: 1.2\nName: source-only\nVersion: 1.0\n",
+        "pyproject.toml": build,
+        "backend.py": BACKEND.format(trace=str(trace)),
+    }
+    content = BytesIO()
+    with tarfile.open(fileobj=content, mode="w:gz") as archive:
+        for name, text in files.items():
+            entry = tarfile.TarInfo(f"source_only-1.0/{name}")
+            entry.size = len(text.encode())
+            archive.addfile(entry, BytesIO(text.encode()))
+    return content.getvalue()
 
 
 def wheel(name: str, version: str, *requirements: str) -> bytes:
@@ -140,6 +171,36 @@ def test_a_conflict_that_uv_finds_is_reported_in_its_own_words(
     assert result.code == 1
     assert "No solution found" in result.log
     assert automation.sandbox.branches() == {"main"}
+
+
+@pytest.mark.proves("ADR-0010")
+@pytest.mark.parametrize("declared", [False, True])
+def test_code_of_a_package_without_a_wheel_never_runs(
+    automation: Automation,
+    clean_uv: None,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    declared: bool,
+) -> None:
+    monkeypatch.setenv("UV_OFFLINE", "1")
+    trace = tmp_path / "the-code-ran"
+    files: dict[str, str | bytes] = {
+        "pyproject.toml": ROOT + LOCAL_WHEELS + METADATA * declared,
+        "service/pyproject.toml": MEMBER.format(requirement='direct>=1.0", "source-only'),
+        "wheels/direct-1.0-py3-none-any.whl": wheel("direct", "1.0"),
+        "wheels/direct-1.1-py3-none-any.whl": wheel("direct", "1.1"),
+        "wheels/source_only-1.0.tar.gz": source_only(trace),
+    }
+    files["uv.lock"] = lock(tmp_path / "first", files, "direct==1.0")
+    assert trace.exists() is not declared
+    trace.unlink(missing_ok=True)
+    monkeypatch.setenv("UV_CACHE_DIR", str(tmp_path / "empty-cache"))
+    automation.publish(files, payload("direct", "1.1", manifest="uv.lock"))
+    automation.tools.effects["uv"] = real_uv
+    result = automation.start()
+    assert not trace.exists()
+    assert result.code == (0 if declared else 1), result.log
+    assert ("Building source distributions" in result.log) is not declared
 
 
 @pytest.mark.slow

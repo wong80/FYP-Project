@@ -44,7 +44,7 @@ EXEMPT = (
     "--no-binary-package",
     "forecast",
 )
-UPGRADE = ("uv", "lock", *EXEMPT, "--no-binary-package", "sdist-only", "--upgrade-package")
+UPGRADE = ("uv", "lock", *EXEMPT, "--upgrade-package")
 
 
 def test_a_direct_dependency_is_raised_in_the_member_that_declares_it() -> None:
