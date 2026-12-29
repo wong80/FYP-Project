@@ -12,10 +12,9 @@ constexpr std::uint32_t libraryAnswersFromMemoryUntil = 200;
 
 bool isConsole(const MeterPort& meter) { return &meter.port == &Serial; }
 
-void silenceSystemMessages() {
-  esp_log_level_set("*", ESP_LOG_NONE);
-  Serial.setDebugOutput(false);
-}
+void silenceSystemMessages() { esp_log_level_set("*", ESP_LOG_NONE); }
+
+void silenceErrorsOfTheCore(HardwareSerial& openPort) { openPort.setDebugOutput(false); }
 
 void waitUntilLibraryAsksTheMeter() {
   const auto uptime = static_cast<std::uint32_t>(millis());
@@ -35,6 +34,7 @@ PzemMeters::PzemMeters(const std::vector<MeterPort>& ports)
     const auto receive = static_cast<std::uint8_t>(wiring.receive);
     const auto transmit = static_cast<std::uint8_t>(wiring.transmit);
     meters_.push_back({&port, PZEM004Tv30(port, receive, transmit)});
+    silenceErrorsOfTheCore(port);
   }
   waitUntilLibraryAsksTheMeter();
 }
