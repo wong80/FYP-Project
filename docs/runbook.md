@@ -80,6 +80,8 @@ docker compose cp export.xlsx scheduler:/tmp/export.xlsx
 docker compose exec scheduler chiller ingest-excel /tmp/export.xlsx
 ```
 
+Times must be Excel dates or text like `2024-11-23 05:00`. Any other text is refused, because `01/02/2024` could mean two days.
+
 The log from the SD card of an ESP32:
 
 ```bash

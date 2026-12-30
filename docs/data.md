@@ -25,7 +25,7 @@ Each reading belongs to a source, and a model learns from exactly one.
 | Source | Comes from | Differences |
 |---|---|---|
 | `building_meter` | Excel export | Complete. There is no live feed yet |
-| `esp32` | The device, through Firebase or its SD card | Hourly means of at least 30 readings. No energy counter and no voltages between phases. Total power is the sum of the phases. Always an hour late, because an hour has to end first |
+| `esp32` | The device, through Firebase or its SD card | Hourly means of at least 30 readings. An hour counts once its last minute or a later reading has arrived, because an outage can delay the rest of it. No energy counter and no voltages between phases. Total power is the sum of the phases. Always an hour late, because an hour has to end first |
 
 The message format of the device is in [the contract](../contracts/README.md).
 

@@ -1,6 +1,8 @@
 import json
 import shutil
+import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -10,8 +12,14 @@ import pandas as pd
 import psycopg
 import pytest
 
+from chiller_forecast.adapters.bundles import UnusableModelError
 from chiller_forecast.adapters.database import Database
-from chiller_forecast.adapters.registry import Registry, RegistryUnavailableError
+from chiller_forecast.adapters.registry import (
+    ModelVersion,
+    Registry,
+    RegistryUnavailableError,
+    TrainingRecord,
+)
 from chiller_forecast.config import Guardrails
 from chiller_forecast.domain.clock import HOUR, WEEK
 from chiller_forecast.domain.columns import TARGET
@@ -72,10 +80,20 @@ def forecasts(database: Database) -> list[tuple[Any, ...]]:
         ).fetchall()
 
 
+def somebody_waits(database: Database) -> bool:
+    with psycopg.connect(database.url) as connection:
+        return bool(connection.execute("SELECT 1 FROM pg_locks WHERE NOT granted").fetchall())
+
+
 def trained(
     database: Database, registry: Registry, guardrails: Guardrails, *, force: bool = False
 ) -> TrainOutcome:
     return train(database, registry, guardrails, git_sha="abc", force=force)
+
+
+def register_a_model_of_an_older_release(registry: Registry) -> None:
+    registry.client.create_registered_model(registry.model_name)
+    registry.client.create_model_version(registry.model_name, source="runs:/0/model")
 
 
 def lose_files(tmp_path: Path) -> None:
@@ -174,6 +192,32 @@ def test_a_better_model_waits_for_approval_unless_configured_otherwise(
     assert champion.number == live
 
 
+@pytest.mark.parametrize("auto_promote", [False, True])
+def test_a_model_that_was_overtaken_during_its_training_waits_for_approval(
+    filled: Database,
+    registry: Registry,
+    guardrails: Guardrails,
+    monkeypatch: pytest.MonkeyPatch,
+    auto_promote: bool,
+) -> None:
+    register = registry.register
+
+    def register_after_another_training(bundle: Bundle, record: TrainingRecord) -> ModelVersion:
+        monkeypatch.setattr(registry, "register", register)
+        assert trained(filled, registry, guardrails).status == "promoted"
+        return register(bundle, record)
+
+    monkeypatch.setattr(registry, "register", register_after_another_training)
+    outcome = trained(
+        filled, registry, adjusted(guardrails, training={"auto_promote": auto_promote})
+    )
+    assert (outcome.status, outcome.version) == ("challenger", "2")
+    assert "during the training" in outcome.reason
+    champion = registry.champion()
+    assert champion is not None
+    assert champion.number == "1"
+
+
 def test_a_first_model_that_fails_a_gate_does_not_go_live(
     filled: Database, registry: Registry, guardrails: Guardrails
 ) -> None:
@@ -265,6 +309,19 @@ def test_promoting_and_rolling_back_are_recorded(
     assert newest["detail"] == {"reason": "worse at peak", "previous_champion": "2"}
 
 
+def test_a_model_that_cannot_be_used_never_replaces_the_live_one(
+    filled: Database, registry: Registry, guardrails: Guardrails
+) -> None:
+    register_a_model_of_an_older_release(registry)
+    trained(filled, registry, guardrails)
+    with pytest.raises(UnusableModelError, match="older release"):
+        promote(filled, registry, "1", reason="back to what we had")
+    champion = registry.champion()
+    assert champion is not None
+    assert champion.number == "2"
+    assert events(filled)[-1] == ("promoted", "2")
+
+
 def test_the_coming_hour_is_forecast_once(
     filled: Database, registry: Registry, guardrails: Guardrails, history: pd.DataFrame
 ) -> None:
@@ -277,6 +334,27 @@ def test_the_coming_hour_is_forecast_once(
     again = score(filled, registry, guardrails, now=now + pd.Timedelta(minutes=20))
     assert again.reason == "already_issued"
     assert forecasts(filled) == [("champion", "1", 0, None)]
+
+
+def test_two_runs_at_the_same_time_show_one_forecast(
+    filled: Database,
+    registry: Registry,
+    dead_registry: Registry,
+    guardrails: Guardrails,
+    history: pd.DataFrame,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    trained(filled, registry, guardrails)
+    now = history.index[HOURS - 1]
+    ask = dead_registry.champion
+
+    def answer_after_another_run() -> ModelVersion | None:
+        assert score(filled, registry, guardrails, now=now).role == "champion"
+        return ask()
+
+    monkeypatch.setattr(dead_registry, "champion", answer_after_another_run)
+    assert score(filled, dead_registry, guardrails, now=now).reason == "already_issued"
+    assert [role for role, *_ in forecasts(filled)] == ["champion"]
 
 
 @pytest.mark.proves("ADR-0004", "M4")
@@ -364,6 +442,35 @@ def test_replaying_the_holdout_gives_exactly_the_error_the_gates_saw(
     assert len(forecasts(filled)) == 336
 
 
+def test_a_model_is_only_replayed_on_the_readings_it_was_made_for(
+    filled: Database, registry: Registry, guardrails: Guardrails, history: pd.DataFrame
+) -> None:
+    trained(filled, registry, guardrails)
+    add(filled, history.iloc[:HOURS] / 100, source="esp32")
+    esp32 = adjusted(guardrails, training={"source": "esp32"})
+    with pytest.raises(LookupError, match="building_meter, not on esp32"):
+        replay(filled, registry, esp32, history.index[HOURS - 48], history.index[HOURS])
+    assert forecasts(filled) == []
+
+
+@pytest.mark.parametrize("job", [replay, reproduce])
+def test_jobs_about_a_model_of_an_older_release_ask_for_a_new_one(
+    filled: Database,
+    registry: Registry,
+    guardrails: Guardrails,
+    history: pd.DataFrame,
+    job: Callable[..., Any],
+) -> None:
+    register_a_model_of_an_older_release(registry)
+    arguments = (
+        (filled, registry, guardrails, history.index[0], history.index[HOURS])
+        if job is replay
+        else (filled, registry)
+    )
+    with pytest.raises(UnusableModelError, match="train a new model"):
+        job(*arguments, version="1")
+
+
 @pytest.mark.proves("T2")
 def test_live_scoring_and_replay_agree_hour_by_hour(
     database: Database, registry: Registry, guardrails: Guardrails, history: pd.DataFrame
@@ -405,6 +512,23 @@ def test_a_model_can_be_rebuilt_even_after_gaps_were_filled_later(
     assert result.reproduced
     assert result.largest_difference_kw == 0
     assert result.problem is None
+
+
+@pytest.mark.proves("T7")
+def test_a_model_can_be_rebuilt_when_an_import_ran_during_its_training(
+    database: Database, registry: Registry, guardrails: Guardrails, history: pd.DataFrame
+) -> None:
+    late = history.index[500:520]
+    add(database, history.iloc[:HOURS].drop(late))
+    with ThreadPoolExecutor(1) as another_command:
+        with database.begin() as importing:
+            importing.lock(f"ingest {SOURCE}")
+            importing.add_readings(SOURCE, history.loc[late])
+            training = another_command.submit(trained, database, registry, guardrails)
+            while not (training.done() or somebody_waits(database)):
+                time.sleep(0.01)
+        assert training.result().status == "promoted"
+    assert reproduce(database, registry, "1").problem is None
 
 
 @pytest.mark.proves("T7")

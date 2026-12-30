@@ -35,8 +35,11 @@ def replay(
 ) -> ReplayOutcome:
     source = guardrails.training.source
     chosen = chosen_version(registry, version)
-    start = max(start, pd.Timestamp(chosen.tags["holdout_start"]))
     bundle = registry.load(chosen)
+    trained_on = chosen.tags["source"]
+    if trained_on != source:
+        raise LookupError(f"version {chosen.number} was trained on {trained_on}, not on {source}")
+    start = max(start, pd.Timestamp(chosen.tags["holdout_start"]))
     with database.begin() as store:
         readings = store.readings(source, start - LOOKBACK_HOURS * HOUR, end)
         newest = readings.index.max() + HOUR if len(readings) else start

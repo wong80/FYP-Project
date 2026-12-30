@@ -1,7 +1,9 @@
 import json
 import re
+import shutil
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -9,6 +11,7 @@ import pytest
 
 from chiller_forecast.adapters.bundles import UnusableModelError, load_bundle, save_bundle
 from chiller_forecast.adapters.trainers import ModelKind, model_kind
+from chiller_forecast.adapters.trainers.automl import AutoMl
 from chiller_forecast.config import Guardrails, TrainingConfig
 from chiller_forecast.domain.features import build_features, feature_names, observed
 from chiller_forecast.domain.training import Bundle, Window, fit_bundle
@@ -160,6 +163,35 @@ def test_mljar_without_its_optional_package_explains_how_to_get_it(
         load_bundle(tmp_path / "bundle")
 
 
+class ReadsItsFilesAtTheFirstForecast:
+    def __init__(self, results_path: str) -> None:
+        self.results_path = results_path
+        self.kilowatts: float | None = None
+
+    def load(self, path: str) -> None:
+        self.kilowatts = float((Path(path) / "params.json").read_text(encoding="utf-8"))
+
+    def predict(self, features: pd.DataFrame) -> list[float | None]:
+        if self.kilowatts is None:
+            self.load(self.results_path)
+        return [self.kilowatts] * len(features)
+
+
+@pytest.mark.proves("ADR-0003")
+def test_a_loaded_mljar_model_forecasts_without_its_files(
+    monkeypatch: pytest.MonkeyPatch, history: pd.DataFrame, tmp_path: Path
+) -> None:
+    library = SimpleNamespace(AutoML=ReadsItsFilesAtTheFirstForecast)
+    monkeypatch.setitem(__import__("sys").modules, "supervised", library)
+    (tmp_path / "trained").mkdir()
+    (tmp_path / "trained" / "params.json").write_text("42.5", encoding="utf-8")
+    trained = AutoMl(tmp_path / "trained", ReadsItsFilesAtTheFirstForecast("trained"))
+    save_bundle(Bundle({0: trained}), "mljar", tmp_path / "bundle")
+    loaded = load_bundle(tmp_path / "bundle")
+    shutil.rmtree(tmp_path / "bundle")
+    assert set(predictions(loaded, history)[0]) == {42.5}
+
+
 def test_the_command_in_that_explanation_works_from_the_repository_root() -> None:
     settings = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert settings["project"]["optional-dependencies"]["mljar"] == ["chiller-forecast[mljar]"]
@@ -175,6 +207,7 @@ def test_mljar_is_repeatable_and_survives_saving(history: pd.DataFrame, tmp_path
     first, second = fitted(history, config), fitted(history, config)
     save_bundle(first, "mljar", tmp_path / "bundle")
     loaded = load_bundle(tmp_path / "bundle")
+    shutil.rmtree(tmp_path / "bundle")
     for delay, values in predictions(first, history).items():
         np.testing.assert_array_equal(values, predictions(second, history)[delay])
         np.testing.assert_array_equal(values, predictions(loaded, history)[delay])

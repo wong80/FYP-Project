@@ -10,5 +10,14 @@ def read_workbook(path: Path) -> pd.DataFrame:
     table = pd.read_excel(path)
     if INDEX not in table.columns:
         raise BatchRejectedError(f"{path.name} has no {INDEX} column")
-    table[INDEX] = pd.to_datetime(table[INDEX])
-    return table.set_index(INDEX).sort_index()
+    return table.assign(**{INDEX: _times(table[INDEX])}).set_index(INDEX).sort_index()
+
+
+def _times(cells: pd.Series) -> pd.Series:
+    try:
+        return pd.to_datetime(cells, format="ISO8601")
+    except ValueError as error:
+        reason = str(error).splitlines()[0]
+        raise BatchRejectedError(
+            f"{INDEX} needs Excel dates or text like 2024-11-23 05:00: {reason}"
+        ) from error

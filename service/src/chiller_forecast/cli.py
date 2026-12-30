@@ -225,8 +225,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         with contextlib.redirect_stdout(sys.stderr):
             answer = COMMANDS[options.command](App(options))
-    except EXPECTED_ERRORS as error:
-        logging.getLogger(__name__).debug("details", exc_info=True)
+    except Exception as error:
+        interest = logging.DEBUG if isinstance(error, EXPECTED_ERRORS) else logging.ERROR
+        logging.getLogger(__name__).log(interest, "details", exc_info=True)
         answer = Answer({"status": "failed", "error": f"{type(error).__name__}: {error}"}, FAILED)
     sys.stdout.write(json.dumps(to_plain(answer.body), allow_nan=False) + "\n")
     return answer.code

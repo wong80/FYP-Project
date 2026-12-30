@@ -7,6 +7,7 @@ log = logging.getLogger(__name__)
 
 
 def promote(database: Database, registry: Registry, version: str, *, reason: str) -> str | None:
+    registry.load(registry.version(version))
     previous = registry.promote(version)
     with database.begin() as store:
         detail = {"reason": reason, "previous_champion": previous}

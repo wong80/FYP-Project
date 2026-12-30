@@ -23,6 +23,9 @@ class Store:
     def lock(self, name: str) -> None:
         self._connection.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (name,))
 
+    def lock_readings(self, source: str) -> None:
+        self.lock(f"ingest {source}")
+
     def clock(self) -> pd.Timestamp:
         return _local(self._value("SELECT now()"))
 
@@ -45,8 +48,15 @@ class Store:
         rows = self._connection.execute(query, {"source": source, **parameters}).fetchall()
         return _readings([row[0] for row in rows], [row[1:] for row in rows])
 
-    def newest_reading(self, source: str) -> pd.Timestamp | None:
-        newest = self._value("SELECT max(ts) FROM readings WHERE source = %s", source)
+    def newest_reading(
+        self, source: str, before: pd.Timestamp | None = None
+    ) -> pd.Timestamp | None:
+        newest = self._value(
+            "SELECT max(ts) FROM readings "
+            "WHERE source = %s AND ts < coalesce(%s::timestamptz, 'infinity')",
+            source,
+            None if before is None else _aware(before),
+        )
         return None if newest is None else _local(newest)
 
     def add_readings(self, source: str, readings: pd.DataFrame) -> int:
@@ -54,12 +64,14 @@ class Store:
 
     def rejected(self, source: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
         rows = self._connection.execute(
-            "SELECT ts, payload FROM quarantine WHERE source = %s AND ts >= %s AND ts < %s "
+            "SELECT ts, payload, reason FROM quarantine "
+            "WHERE source = %s AND ts >= %s AND ts < %s "
             "ORDER BY ts, id",
             (source, _aware(start), _aware(end)),
         ).fetchall()
-        values = [[payload.get(name) for name in READING_COLUMNS] for _, payload in rows]
-        return _readings([at for at, _ in rows], values)
+        values = [[payload.get(name) for name in READING_COLUMNS] for _, payload, _ in rows]
+        refused = _readings([at for at, *_ in rows], values)
+        return refused.assign(reason=[reason for *_, reason in rows])
 
     def add_rejected(self, source: str, quarantine: pd.DataFrame, run: int) -> int:
         records = [
