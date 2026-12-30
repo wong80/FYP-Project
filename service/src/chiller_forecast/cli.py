@@ -6,6 +6,7 @@ import os
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from functools import cached_property
 from pathlib import Path
 from typing import Any
@@ -209,7 +210,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     backtest = commands.add_parser("backtest", help="measure accuracy on an Excel export")
     backtest.add_argument("path", type=Path)
-    backtest.add_argument("--windows", type=int, default=6, help="number of 14-day windows")
+    backtest.add_argument("--windows", type=_count, default=6, help="number of 14-day windows")
     return parser
 
 
@@ -233,9 +234,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     return answer.code
 
 
+def _count(text: str) -> int:
+    if not text.isdecimal() or int(text) < 1:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number of at least 1")
+    return int(text)
+
+
 def _hour(text: str) -> pd.Timestamp:
     try:
-        moment = pd.Timestamp(text)
+        moment = pd.Timestamp(datetime.fromisoformat(text))
     except ValueError as error:
         raise argparse.ArgumentTypeError(
             f"{text!r} is not a date such as 2024-11-23 or 2024-11-23T05:00"
