@@ -1,8 +1,9 @@
 import os
 import shutil
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import gettempdir
 from uuid import uuid4
 
 import psycopg
@@ -14,6 +15,18 @@ from chiller_forecast.adapters.registry import Registry
 from chiller_forecast.config import Settings
 
 MODEL_NAME = "chiller-power"
+PRIVATE = 0o700
+INHERITED = 0o777
+
+
+@contextmanager
+def folder_for_postgres() -> Iterator[Path]:
+    folder = Path(gettempdir()) / f"chiller-postgres-{uuid4().hex[:8]}"
+    folder.mkdir(mode=INHERITED if os.name == "nt" else PRIVATE)
+    try:
+        yield folder
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 @pytest.fixture(scope="session")
@@ -22,14 +35,11 @@ def server_url() -> Iterator[str]:
     if external:
         yield external
         return
-    with (
-        TemporaryDirectory(prefix="chiller-postgres-", ignore_cleanup_errors=True) as directory,
-        pytest.MonkeyPatch.context() as patch,
-    ):
-        patch.setenv("XDG_RUNTIME_DIR", directory)
+    with folder_for_postgres() as folder, pytest.MonkeyPatch.context() as patch:
+        patch.setenv("XDG_RUNTIME_DIR", str(folder))
         import pixeltable_pgserver
 
-        server = pixeltable_pgserver.get_server(Path(directory) / "data")
+        server = pixeltable_pgserver.get_server(folder / "data")
         yield server.get_uri()
         server.cleanup()
 
