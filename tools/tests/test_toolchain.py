@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SETTINGS = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))
@@ -27,6 +28,12 @@ def test_ci_and_the_image_use_the_same_uv() -> None:
     for name, text in users.items():
         steps = text.count("astral-sh/setup-uv@")
         assert re.findall(r"^ +version: (\S+)$", text, re.MULTILINE) == [pinned_uv()] * steps, name
+
+
+def test_a_newer_commit_only_stops_the_checks_of_its_own_pull_request() -> None:
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text("utf-8"))
+    group = "ci-${{ github.event.pull_request.number || github.sha }}"
+    assert workflow["concurrency"] == {"group": group, "cancel-in-progress": True}
 
 
 @pytest.mark.proves("ADR-0002")

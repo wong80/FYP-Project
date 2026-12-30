@@ -7,10 +7,11 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-LINTER = Path(sysconfig.get_path("scripts")) / "lint-imports"
+LINTER = shutil.which("lint-imports", path=sysconfig.get_path("scripts"))
 
 
 def check(folder: Path) -> subprocess.CompletedProcess[str]:
+    assert LINTER is not None
     places = os.pathsep.join([str(folder / "service" / "src"), str(folder)])
     return subprocess.run(
         [LINTER, "--no-cache"],

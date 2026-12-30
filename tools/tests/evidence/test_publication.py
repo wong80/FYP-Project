@@ -40,7 +40,7 @@ def test_every_power_figure_in_the_documentation_is_measured_or_configured(docum
     for text in POWER_FIGURE.findall(document.read_text("utf-8")):
         figure = text.replace(",", "")
         decimals = len(figure.partition(".")[2])
-        shown = {f"{number:.{decimals}f}" for number in known}
+        shown = {f"{abs(number):.{decimals}f}" for number in known}
         assert figure in shown, f"{document.name} says {text} kW, which no command produced"
 
 
@@ -58,6 +58,11 @@ def test_differences_are_named_with_both_numbers() -> None:
 @pytest.mark.parametrize(("now", "count"), [(102.0, 0), (98.0, 0), (102.1, 1), (97.9, 1)])
 def test_small_differences_between_computers_are_allowed(now: float, count: int) -> None:
     assert len(differences({"mae": 100.0}, {"mae": now}, tolerance=0.02)) == count
+
+
+@pytest.mark.parametrize(("now", "count"), [(-0.01, 0), (0.03, 0), (0.04, 1)])
+def test_a_number_near_zero_may_move_a_little(now: float, count: int) -> None:
+    assert len(differences({"bias": 0.01}, {"bias": now}, tolerance=0.02)) == count
 
 
 def test_counts_must_match_exactly() -> None:
