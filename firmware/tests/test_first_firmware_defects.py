@@ -5,7 +5,7 @@ from itertools import pairwise
 
 import pytest
 
-from firmware.tests.simulation import Report, Simulator, rows_of
+from firmware.tests.simulation import Report, Simulator
 
 CONTRACT_TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+08:00")
 
@@ -60,9 +60,7 @@ def test_a_silent_meter_is_never_sent_as_text(simulator: Simulator) -> None:
 @pytest.mark.parametrize("device", ["three_phase", "single_phase"])
 def test_each_card_column_holds_what_its_name_says(simulator: Simulator, device: str) -> None:
     report = simulator.run(f"device {device}\nadvance 5m")
-    lines = next(iter(report.card.values())).splitlines()
-    header = next(index for index, line in enumerate(lines) if "oltage" in line)
-    row = {name.lower(): value for name, value in rows_of("\n".join(lines[header:]))[-1].items()}
+    row = report.readings[-1]
     volts = next(value for name, value in row.items() if name.startswith("voltage"))
     amps = next(value for name, value in row.items() if name.startswith("current"))
     assert (float(volts), float(amps)) == pytest.approx((240.1, 41.235), abs=0.01)

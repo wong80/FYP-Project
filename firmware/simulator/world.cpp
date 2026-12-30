@@ -2,6 +2,7 @@
 
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <stdexcept>
 #include <utility>
 
@@ -237,11 +238,13 @@ void World::report(const std::string& kind, const std::function<void(JsonLine&)>
 
 void World::reportCard() {
   if (!std::filesystem::exists(cardFolder)) return;
-  for (const auto& entry : std::filesystem::directory_iterator(cardFolder)) {
-    std::ifstream file(entry.path(), std::ios::binary);
+  std::set<std::filesystem::path> files;
+  for (const auto& entry : std::filesystem::directory_iterator(cardFolder)) files.insert(entry);
+  for (const auto& path : files) {
+    std::ifstream file(path, std::ios::binary);
     const std::string content{std::istreambuf_iterator<char>(file), {}};
     report("file", [&](JsonLine& line) {
-      line.text("path", "/" + entry.path().filename().string()).text("content", content);
+      line.text("path", "/" + path.filename().string()).text("content", content);
     });
   }
 }
