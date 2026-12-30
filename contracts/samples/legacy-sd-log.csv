@@ -1,0 +1,4 @@
+, , , ,
+ID,TimeStamp,Voltage1,Current1,Power1,Voltage2,Current2,Power2,Voltage3,Current3,Power3
+0,1/2/2025 9:5:3,240.10,41.24,8912.00,239.80,43.10,9301.10,241.00,40.55,8795.00
+1,1/2/2025 9:6:3,240.30,41.19,8905.00,nan,nan,nan,241.20,40.51,8791.00

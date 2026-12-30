@@ -1,28 +1,30 @@
-# Online chiller-power forecasting stack (DESIGN.md §2).
-#   cp .env.example .env   # then set the passwords
-#   docker compose up -d --build
-# Dashboard: http://localhost:3000   MLflow: http://localhost:5000 (localhost only)
-
-x-app: &app
+x-service: &service
   build:
-    context: ./service
+    context: .
+    dockerfile: service/Dockerfile
     args:
       GIT_SHA: ${GIT_SHA:-unknown}
   image: chiller-forecast:local
+  restart: unless-stopped
+
+x-jobs: &jobs
+  <<: *service
   environment:
-    DATABASE_URL: postgresql://chiller:${POSTGRES_PASSWORD}@db:5432/chiller
+    DATABASE_URL: postgresql://chiller@db:5432/chiller
+    PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     MLFLOW_TRACKING_URI: http://mlflow:5000
-    MODEL_NAME: chiller-power
     FIREBASE_DB_URL: ${FIREBASE_DB_URL:-}
     FIREBASE_UID: ${FIREBASE_UID:-}
     GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/firebase_sa
   secrets:
     - firebase_sa
-  restart: unless-stopped
+  volumes:
+    - ./data:/data:ro
 
 services:
   db:
     image: timescale/timescaledb:2.17.2-pg16
+    restart: unless-stopped
     environment:
       POSTGRES_USER: chiller
       POSTGRES_DB: chiller
@@ -33,54 +35,57 @@ services:
       - db-data:/var/lib/postgresql/data
       - ./deploy/db-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U chiller -d chiller"]
+      test: [CMD, pg_isready, --username=chiller, --dbname=chiller, --host=127.0.0.1]
       interval: 5s
       timeout: 5s
       retries: 20
-    restart: unless-stopped
 
   mlflow:
-    <<: *app
-    entrypoint: ["mlflow", "server"]
+    <<: *service
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      MLFLOW_BACKEND_STORE_URI: postgresql+psycopg://chiller@db:5432/mlflow
+      MLFLOW_DISABLE_TELEMETRY: "true"
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+    entrypoint: [sh, -c]
     command:
-      - --host=0.0.0.0
-      - --port=5000
-      - --backend-store-uri=postgresql+psycopg://chiller:${POSTGRES_PASSWORD}@db:5432/mlflow
-      - --artifacts-destination=/mlartifacts
-      - --serve-artifacts
-      - --allowed-hosts=mlflow,mlflow:5000,localhost,localhost:5000,127.0.0.1,127.0.0.1:5000
+      - >-
+        mlflow db upgrade "$$MLFLOW_BACKEND_STORE_URI" &&
+        exec mlflow server
+        --host=0.0.0.0
+        --port=5000
+        --workers=1
+        --artifacts-destination=/mlartifacts
+        --allowed-hosts=mlflow:5000,localhost:*,127.0.0.1:*
     volumes:
       - mlflow-artifacts:/mlartifacts
     ports:
-      - "127.0.0.1:5000:5000"
+      - "127.0.0.1:${MLFLOW_PORT:-5000}:5000"
     depends_on:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-fs", "http://localhost:5000/health"]
+      test:
+        - CMD
+        - python
+        - -c
+        - from urllib.request import urlopen; urlopen("http://localhost:5000/health", timeout=4)
       interval: 10s
       timeout: 5s
       retries: 30
 
-  # One-shot: create tables and backfill history from the building-meter export.
   init:
-    <<: *app
-    entrypoint: ["sh", "-c"]
-    command: ["chiller init-db && chiller ingest-excel /data/Combined.xlsx"]
-    volumes:
-      - ./Datasets:/data:ro
+    <<: *jobs
     restart: "no"
+    entrypoint: [sh, -c]
+    command: ["chiller migrate && chiller ingest-excel /data/Combined.xlsx"]
     depends_on:
       db:
         condition: service_healthy
 
-  # Hourly ingest + score, weekly train (service/crontab).
   scheduler:
-    <<: *app
-    entrypoint: ["supercronic", "-passthrough-logs", "/app/crontab"]
-    command: []
-    volumes:
-      - ./Datasets:/data:ro     # for manual `chiller ingest-excel` re-runs
+    <<: *jobs
+    entrypoint: [supercronic, -passthrough-logs, /app/crontab]
     depends_on:
       init:
         condition: service_completed_successfully
@@ -88,34 +93,42 @@ services:
         condition: service_healthy
     deploy:
       resources:
-        limits:          # T6: training can't starve the database
-          cpus: "3"
-          memory: 6g
+        limits:
+          cpus: "2"
+          memory: 2g
 
   grafana:
-    image: grafana/grafana:12.2.0
+    image: grafana/grafana:13.4.1
+    restart: unless-stopped
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/chiller-forecast.json
       GF_USERS_ALLOW_SIGN_UP: "false"
-      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/chiller-forecast.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?set GRAFANA_DB_PASSWORD in .env}
       TZ: Asia/Kuala_Lumpur
     volumes:
-      - ./grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     ports:
-      - "3000:3000"
+      - "${GRAFANA_PORT:-3000}:3000"
     depends_on:
       db:
         condition: service_healthy
-    restart: unless-stopped
+    healthcheck:
+      test: [CMD, wget, --quiet, --spider, "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
 
 secrets:
   firebase_sa:
-    # Real key: set FIREBASE_SA_FILE in .env. The placeholder is an empty JSON file.
     file: ${FIREBASE_SA_FILE:-./deploy/firebase-service-account.placeholder.json}
 
 volumes:

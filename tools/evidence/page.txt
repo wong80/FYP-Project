@@ -1,0 +1,56 @@
+# Evidence
+
+This page is generated. Don't edit it.
+
+| Command | Use |
+|---|---|
+| `uv run poe evidence` | Measures everything except MLJAR again and rewrites this page. Takes about a minute. |
+| `uv run poe evidence --check` | Fails when a number moved by more than 2%. |
+| `uv run --extra mljar poe evidence --with-mljar` | Also repeats the MLJAR comparison, which takes about half an hour. |
+
+The exact numbers are in [evidence.json](evidence.json). Every power figure in the documentation must appear there or in `guardrails.yaml`, and a test checks this.
+
+## The dataset
+
+This is `data/Combined.xlsx`.
+
+$dataset
+## What the data checks find in it
+
+$validation
+The checks are described in [the guardrails](guardrails.md#data).
+
+## Accuracy of the packaged model
+
+The newest 12 weeks are cut into six windows of 14 days. For each window a new model learns only from readings before it. Then it forecasts every hour of the window one hour ahead, through the same code that serves live forecasts.
+
+All errors on this page are mean absolute errors (MAE) in kW. "Same hour last week" simply repeats the value from seven days earlier.
+
+$accuracy
+## Why the latest readings are inputs
+
+The notebooks used 30 inputs. The service adds the three latest readings.
+
+$recent
+## What happens when readings arrive late
+
+"Trained for on time" is a model that learned as if every reading arrived on time. As soon as the newest reading is missing, it is far worse than repeating last week. A model trained for the delay stays clearly better than last week for two hours. After that the gain is too small to rely on.
+
+$late
+## Why training hides some older readings
+
+A model that never saw a missing input reacts badly to the first one. So a share of the older inputs is hidden at random during training. "One reading missing" removes the value from two hours before the forecast hour. Each number is the mean of eight random choices, because a single one can be off by half a kilowatt.
+
+The service hides 10%. Between 5% and 20% the result hardly changes.
+
+$hidden
+## LightGBM and MLJAR
+
+Both trainers get the same rows and inputs. MLJAR follows the packaged plan: five algorithms, time-ordered validation and an ensemble.
+
+$trainers
+## The first model of a new installation
+
+This is the model that `chiller train` makes from the bundled data, judged on the newest $first_hours hours.
+
+$first_model

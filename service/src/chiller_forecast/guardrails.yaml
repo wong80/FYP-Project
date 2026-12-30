@@ -1,0 +1,59 @@
+sources:
+  building_meter:
+    publication_delay_hours: 0
+  esp32:
+    publication_delay_hours: 1
+
+validation:
+  earliest_timestamp: 2023-01-01
+  future_tolerance_minutes: 5
+  phase_voltage_v: [200, 270]
+  line_voltage_v: [350, 470]
+  current_a: [0, 2000]
+  active_power_total_kw: [0, 1000]
+  phase_sum_tolerance_kw: 2.0
+  apparent_power_slack: 1.05
+  energy_rate_rel_tolerance: 1.0
+  energy_rate_abs_tolerance_kwh: 5.0
+  stuck_run_hours: 6
+  spike_robust_z: 6.0
+  spike_min_samples: 4
+  min_completeness: 0.90
+
+training:
+  source: building_meter
+  trainer: lightgbm
+  lightgbm:
+    num_iterations: 100
+    learning_rate: 0.1
+    num_leaves: 31
+    min_data_in_leaf: 20
+    num_threads: 1
+  mljar:
+    algorithms: [LightGBM, Xgboost, CatBoost, Random Forest, Extra Trees]
+    folds: 5
+    fold_hours: 336
+  random_state: 42
+  holdout_hours: 336
+  min_training_hours: 2016
+  max_history_days: 730
+  min_new_hours: 168
+  hidden_lag_share: 0.10
+  auto_promote_first_model: true
+  auto_promote: false
+
+gates:
+  min_improvement: 0.02
+  max_vs_naive: 0.8
+  min_r2: 0.80
+  max_segment_regression: 1.10
+  max_abs_bias_kw: 10.0
+  max_pred_vs_hist_max: 1.2
+
+scoring:
+  max_delay_hours: 2
+
+firebase:
+  refetch_hours: 48
+  min_samples_per_hour: 30
+  power_unit_divisor: 1000.0

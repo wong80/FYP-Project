@@ -1,0 +1,20 @@
+name: Dependabot auto-fix rehearsal
+
+on:
+  push:
+    paths:
+      - tools/dependabot/**
+      - .github/workflows/dependabot-auto-fix.yml
+      - .github/workflows/dependabot-rehearsal.yml
+
+permissions: {}
+
+jobs:
+  dry-run:
+    uses: ./.github/workflows/dependabot-auto-fix.yml
+    permissions:
+      contents: write
+      pull-requests: write
+      vulnerability-alerts: read
+    with:
+      dry-run: true

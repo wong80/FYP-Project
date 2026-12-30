@@ -1,0 +1,26 @@
+[
+  {
+    "timestamp": "1/2/2025 9:5:3",
+    "voltage1": "240.10",
+    "current1": "41.24",
+    "power1": "8912.00",
+    "voltage2": "239.80",
+    "current2": "43.10",
+    "power2": "9301.10",
+    "voltage3": "241.00",
+    "current3": "40.55",
+    "power3": "8795.00"
+  },
+  {
+    "timestamp": "1/2/2025 9:6:3",
+    "voltage1": "240.30",
+    "current1": "41.19",
+    "power1": "8905.00",
+    "voltage2": "nan",
+    "current2": "nan",
+    "power2": "nan",
+    "voltage3": "241.20",
+    "current3": "40.51",
+    "power3": "8791.00"
+  }
+]

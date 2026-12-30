@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "BASH_DEFAULT_TIMEOUT_MS": "600000"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(uv sync *)",
+      "Bash(uv run poe check *)",
+      "Bash(uv run poe evidence *)",
+      "Bash(uv run poe fix *)",
+      "Bash(uv run poe format-check *)",
+      "Bash(uv run poe lint *)",
+      "Bash(uv run poe mutants *)",
+      "Bash(uv run poe policy *)",
+      "Bash(uv run poe stack *)",
+      "Bash(uv run poe test *)",
+      "Bash(uv run poe types *)",
+      "PowerShell(uv sync *)",
+      "PowerShell(uv run poe check *)",
+      "PowerShell(uv run poe evidence *)",
+      "PowerShell(uv run poe fix *)",
+      "PowerShell(uv run poe format-check *)",
+      "PowerShell(uv run poe lint *)",
+      "PowerShell(uv run poe mutants *)",
+      "PowerShell(uv run poe policy *)",
+      "PowerShell(uv run poe stack *)",
+      "PowerShell(uv run poe test *)",
+      "PowerShell(uv run poe types *)"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Read(deploy/firebase-service-account.json)",
+      "Read(firmware/include/secrets.h)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv",
+            "args": [
+              "run",
+              "--no-sync",
+              "--directory",
+              "${CLAUDE_PROJECT_DIR}",
+              "python",
+              "-m",
+              "tools.policy",
+              "--hook"
+            ],
+            "timeout": 30,
+            "statusMessage": "Checking the repository rules"
+          }
+        ]
+      }
+    ]
+  }
+}
