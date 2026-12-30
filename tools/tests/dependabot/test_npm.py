@@ -21,6 +21,9 @@ from tools.tests.dependabot.samples import Tree, after, alert, planned, skipped,
         (">=1.2.5 <2.0.0", "1.2.6", ">=1.2.6 <2.0.0"),
         (">= 1.2.5 < 2", "1.2.6", ">= 1.2.6 < 2"),
         ("<2.0.0", "1.2.6", ">=1.2.6 <2.0.0"),
+        ("<=2.5.0", "2.4.9", ">=2.4.9 <=2.5.0"),
+        ("<=2.5.0", "2.5.0", ">=2.5.0 <=2.5.0"),
+        ("<=2.5", "2.5.9", ">=2.5.9 <=2.5"),
         ("1.x", "1.2.6", "^1.2.6"),
         ("1", "1.2.6", "^1.2.6"),
         ("~1", "1.2.6", "^1.2.6"),
@@ -51,6 +54,8 @@ def test_the_minimum_rises_and_the_operator_stays(
         ("1.x", "2.0.1", "^2.0.1"),
         (">=1.2.5 <2.0.0", "2.1.0", ">=2.1.0 <3.0.0"),
         ("<=1.9.9", "2.1.0", ">=2.1.0 <=2.1.0"),
+        ("<=2.5.0", "2.5.1", ">=2.5.1 <=2.5.1"),
+        ("<2.5.0", "2.5.0", ">=2.5.0 <2.6.0"),
         ("^1.0.0 || ^2.0.0", "3.1.0", "^3.1.0"),
     ],
 )
@@ -265,6 +270,20 @@ def test_projects_locked_by_another_tool_are_left_alone(other: str) -> None:
 )
 def test_nothing_to_do_is_a_skip_with_a_reason(tree: Tree, fixed: bool) -> None:
     assert skipped(plan(target(minimist()), tree)).fixed == fixed
+
+
+def test_a_fixed_lock_file_needs_a_change_only_if_the_manifest_was_reported() -> None:
+    manifest = '{"dependencies": {"minimist": "^1.2.0"}}'
+    fixed = lock({"node_modules/minimist": {"version": "1.2.6"}})
+    tree = Tree({"package.json": manifest, "package-lock.json": fixed})
+    assert skipped(plan(target(minimist("package-lock.json")), tree)).fixed
+    reported = target(minimist("package.json"), manifest="package-lock.json")
+    assert planned(plan(reported, tree)).edits == {"package.json": manifest.replace("0", "6")}
+
+
+def test_a_missing_lock_file_is_skipped() -> None:
+    outcome = skipped(plan(target(minimist("package-lock.json")), Tree()))
+    assert "does not exist" in outcome.reason
 
 
 def test_a_package_that_is_not_locked_needs_nothing() -> None:

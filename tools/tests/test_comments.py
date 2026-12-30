@@ -56,6 +56,22 @@ def lines(name: str, text: str) -> list[int]:
         ("a.md", "# Heading\n\n```python\nx = 1  # why\n```\n", [4]),
         ("a.md", "```bash\n# why\nls\n```\n```text\n# fine\n```\n", [2]),
         ("a.md", "- item\n\n  ```yaml\n  a: 1 # why\n  ```\n", [4]),
+        ("a.md", "```bash\n# why\n```\n```bash\n# why\n```\n", [2, 5]),
+        ("a.md", "```bash\n# why\n", [2]),
+        ("a.py", "def f(): ...\n", []),
+        ("a.sh", "ls # why", [1]),
+        ("a.sh", 'echo \\" # why\n', [1]),
+        ("a.sh", "echo 'a\n# no\n'\n", []),
+        ("a.cpp", "int a; /* why", [1]),
+        ("a.cpp", 'auto a = "\\\\"; // why\n', [1]),
+        ("a.cpp", 'auto a = "open\n// why\n', [2]),
+        ("a.cpp", 'auto r = R"(\n// no\n)";\n', []),
+        ("a.js", "const a = `\n// no\n`;\n", []),
+        ("a.toml", 'a = """\n# text\n"""\nb = "open', []),
+        ("a.yaml", "'x # y': 1\nb#c: 1\nsize: 5\" # why\n", [3]),
+        ("a.ps1", "$a = b#c\n", []),
+        ("CMakeLists.txt", 'set(A "a\n# no")\n', []),
+        (".gitignore", "a#b\n*.log # no\n", []),
         ("a.json", '{"a": "// fine"}\n', []),
         ("a.bin", "# unknown types are ignored\n", []),
     ],
@@ -71,5 +87,6 @@ def test_reports_the_offending_text() -> None:
 
 
 def test_unparseable_python_is_a_finding_not_a_crash() -> None:
-    (finding,) = find_comments(Path("a.py"), "def (:\n")
+    (finding,) = find_comments(Path("a.py"), "x = 1\ndef (:\n")
+    assert finding.line == 2
     assert "cannot parse" in finding.message

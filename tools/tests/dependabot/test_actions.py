@@ -71,6 +71,11 @@ def test_branches_and_commits_are_never_replaced_by_a_tag(reference: str) -> Non
     assert not skipped(plan(target(action()), tree)).fixed
 
 
+def test_a_file_that_is_not_a_workflow_is_skipped() -> None:
+    found = alert("actions/checkout", "4.1.7", ecosystem="actions", manifest="Dockerfile")
+    assert "not a workflow" in skipped(plan(target(found), Tree({"Dockerfile": ""}))).reason
+
+
 def test_a_missing_workflow_is_skipped() -> None:
     assert "does not exist" in skipped(plan(target(action()), Tree())).reason
     with pytest.raises(FixError):

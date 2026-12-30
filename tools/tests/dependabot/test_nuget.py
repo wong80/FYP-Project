@@ -17,6 +17,8 @@ from tools.tests.dependabot.samples import Tree, after, alert, planned, skipped,
         ("(,13.0.0)", "12.0.3", "[12.0.3,13.0.0)", False),
         ("[12.0.1,13.0.0)", "13.0.1", "[13.0.1,14.0.0)", True),
         ("[12.0.1, 12.9]", "13.0.1", "[13.0.1, 13.0.1]", True),
+        ("[12.0.1,13.0.1)", "13.0.1", "[13.0.1,13.0.2)", True),
+        ("[12.0.1,13.0.1]", "13.0.1", "[13.0.1,13.0.1]", False),
         ("13.0.3", "13.0.1", "13.0.3", False),
         ("[13.0.1,)", "13.0.1", "[13.0.1,)", False),
     ],
@@ -26,6 +28,20 @@ def test_the_minimum_rises_and_the_notation_stays(
 ) -> None:
     raised = raise_range(written, parse_semantic(patched))
     assert (raised.text, raised.lifted) == (expected, lifted)
+
+
+@pytest.mark.parametrize(
+    ("written", "before"),
+    [
+        ("12.0.1", "12.0.1"),
+        ("[12.0.1,13.0.0)", "12.0.1"),
+        ("[12.0.1,14.0.0)", "12.0.1"),
+        ("(,13.0.0)", None),
+        ("(,14.0.0)", None),
+    ],
+)
+def test_the_old_minimum_is_reported_for_the_title(written: str, before: str | None) -> None:
+    assert raise_range(written, parse_semantic("13.0.1")).before == before
 
 
 @pytest.mark.parametrize("written", ["12.*", "*", "$(JsonVersion)", "", "[12.0.1", "[1,2,3]"])
