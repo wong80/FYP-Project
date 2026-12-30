@@ -442,6 +442,25 @@ def test_replaying_the_holdout_gives_exactly_the_error_the_gates_saw(
     assert len(forecasts(filled)) == 336
 
 
+def test_a_replay_of_nothing_says_why(
+    filled: Database, registry: Registry, guardrails: Guardrails, history: pd.DataFrame
+) -> None:
+    trained(filled, registry, guardrails)
+    champion = registry.champion()
+    assert champion is not None
+    end = history.index[HOURS]
+    periods = {
+        "the end is not after the start": (end, end - 24 * HOUR),
+        f"from {champion.tags['holdout_start']} on": (history.index[0], history.index[24]),
+        "no readings": (end + 100 * WEEK, end + 101 * WEEK),
+    }
+    for reason, (start, stop) in periods.items():
+        outcome = replay(filled, registry, guardrails, start, stop)
+        assert (outcome.forecasts, outcome.mae_kw) == (0, None)
+        assert reason in str(outcome.reason)
+    assert replay(filled, registry, guardrails, end - 24 * HOUR, end).reason is None
+
+
 def test_a_model_is_only_replayed_on_the_readings_it_was_made_for(
     filled: Database, registry: Registry, guardrails: Guardrails, history: pd.DataFrame
 ) -> None:

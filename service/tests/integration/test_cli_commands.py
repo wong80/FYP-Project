@@ -89,6 +89,8 @@ def test_the_whole_story_of_an_operator(shell: Shell, workbook: Path) -> None:
     end = now_local().floor(HOUR)
     code, replayed = shell("replay", "--start", str(end - 24 * HOUR), "--end", str(end))
     assert (code, replayed["forecasts"]) == (0, 24)
+    code, nothing = shell("replay", "--start", str(end), "--end", str(end - 24 * HOUR))
+    assert (code, nothing["forecasts"]) == (3, 0)
 
     code, rebuilt = shell("reproduce")
     assert (code, rebuilt["reproduced"]) == (0, True)
