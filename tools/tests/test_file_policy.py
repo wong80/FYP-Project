@@ -2,7 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from tools.policy.files import leaked_secrets, oversized
+from tools.policy.files import is_ignored, leaked_secrets, oversized
+
+REPOSITORY = Path(__file__).resolve().parents[2]
 
 
 def write(root: Path, name: str, text: str) -> Path:
@@ -55,3 +57,38 @@ def test_placeholders_and_binary_files_are_not_secrets(tmp_path: Path) -> None:
     binary = Path("c.png")
     (tmp_path / binary).write_bytes(b"\x89PNG\x00\xff" + b"AIza" + b"b" * 35)
     assert leaked_secrets(tmp_path, [placeholder, example, binary]) == []
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        ".env",
+        "service/.env",
+        "deploy/firebase-service-account.json",
+        "my-project.service-account.json",
+        "firmware/include/secrets.h",
+        "Old System/ESP 32/include/secrets.h",
+    ],
+)
+def test_a_private_file_that_git_can_see_is_reported_by_its_name(tmp_path: Path, name: str) -> None:
+    path = write(tmp_path, name, "campus-word\n")
+    (finding,) = leaked_secrets(tmp_path, [path])
+    assert finding.path == path
+    assert "private file" in finding.message
+    assert "campus-word" not in finding.message
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".env",
+        "deploy/firebase-service-account.json",
+        "firmware/include/secrets.h",
+        "firmware/.pio/libdeps/a.cpp",
+        "Single Phase System/ESP 32/include/secrets.h",
+        "Three Phase System/ESP 32/include/secrets.h",
+        "Three Phase System/ESP 32/.pio/libdeps/a.cpp",
+    ],
+)
+def test_git_ignores_private_files_in_the_folders_of_the_first_version_too(path: str) -> None:
+    assert is_ignored(REPOSITORY, path)
