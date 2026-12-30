@@ -1,8 +1,12 @@
 import json
 import re
+from collections.abc import Iterator
+from typing import Any
+from urllib.parse import urlsplit
 
 import pytest
 
+from firmware.tests.contract import CONTRACTS
 from firmware.tests.device import INCLUDE, Board, BoardBuilder
 
 NEW_YEARS_EVE = 1_798_696_770
@@ -111,6 +115,25 @@ def test_a_minute_is_measured_uploaded_and_shown(three_phase: Board) -> None:
     assert json.loads(body)["voltage1"] == 240.1
     assert json.loads(body)["current3"] == 398.75
     assert "1: 240.1V" in log.about("screen |")[-1]
+
+
+def permissions(rules: dict[str, Any], *path: str) -> Iterator[tuple[str, tuple[str, ...]]]:
+    for name, rule in rules.items():
+        if name.startswith("."):
+            yield name, path
+        else:
+            yield from permissions(rule, *path, name)
+
+
+def test_the_database_rules_open_only_the_address_of_a_reading(three_phase: Board) -> None:
+    log = three_phase.run(RTC_SET, METER_1, METER_2, METER_3, "network eduroam", seconds=60)
+    (put,) = log.about("http PUT")
+    address = urlsplit(put.split(" ")[2]).path.removesuffix(".json").split("/")[1:]
+    text = (CONTRACTS / "firebase-rules.json").read_text(encoding="utf-8")
+    [(permission, path)] = permissions(json.loads(text)["rules"])
+    assert permission == ".write"
+    assert path == ("UsersData", "$device", "readings", "$epoch")
+    assert [address[0], address[2], len(address)] == [path[0], path[2], len(path)]
 
 
 def test_a_silent_meter_leaves_no_numbers_from_the_meter_library(three_phase: Board) -> None:
