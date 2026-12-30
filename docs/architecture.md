@@ -58,6 +58,6 @@ The service has four layers, and imports only go downwards: commands, jobs, adap
 ## Agreements between the parts
 
 - **Device and service** share the message format in [the contract](../contracts/README.md). Both sides are tested against the same samples.
-- **Every command** prints one JSON object to the standard output and its log to the error output. Exit code 0 means done, 1 failed, 2 wrong usage, and 3 done but the answer is no, for example when a new model failed a gate.
+- **Every command** prints one JSON object to the standard output and its log to the error output. Exit code 0 means done, 1 failed, 2 wrong usage, and 3 done but the answer is no, for example when a new model failed a gate or there was nothing to replay.
 - **Every time** is Malaysian time (UTC+8). An hour is named by its start: the reading of 14:00 covers 14:00 to 14:59 for the ESP32. The export of the building has one snapshot per hour.
 - **The database** never loses information: stored readings aren't overwritten, refused ones are kept with the reason, and each forecast keeps the model version that made it.

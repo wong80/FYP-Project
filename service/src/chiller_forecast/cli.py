@@ -128,7 +128,7 @@ def _replay(app: App) -> Answer:
         options.end,
         version=options.version,
     )
-    return Answer(outcome)
+    return Answer(outcome, OK if outcome.forecasts else ANSWER_IS_NO)
 
 
 def _reproduce(app: App) -> Answer:
