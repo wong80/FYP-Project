@@ -157,6 +157,34 @@ def test_the_real_uv_fixes_direct_and_transitive_packages_offline(
     assert b'"direct>=1.1,<2"' in member
 
 
+def test_the_real_uv_keeps_one_version_per_python(
+    automation: Automation, clean_uv: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("UV_OFFLINE", "1")
+    old, new = "direct>={},<2; python_version < '3.13'", "direct>={}; python_version >= '3.13'"
+    member = MEMBER.format(requirement=f'{old}", "{new}')
+    files: dict[str, str | bytes] = {
+        "pyproject.toml": ROOT + LOCAL_WHEELS,
+        "service/pyproject.toml": member.format("1.0", "2.0"),
+    }
+    for version in ("1.0", "2.0"):
+        files[f"wheels/direct-{version}-py3-none-any.whl"] = wheel("direct", version)
+    files["uv.lock"] = lock(tmp_path / "first", files)
+    for version in ("1.1", "2.1"):
+        files[f"wheels/direct-{version}-py3-none-any.whl"] = wheel("direct", version)
+    automation.publish(
+        files,
+        payload("direct", "1.1", manifest="uv.lock", number=1),
+        payload("direct", "2.1", manifest="uv.lock", number=2, vulnerable=">= 2.0, < 2.1"),
+    )
+    check_fixes(automation, {"dependabot/pip/direct": {}})
+    fixed = automation.sandbox.read("dependabot/pip/direct", "uv.lock").decode()
+    locked = [p["version"] for p in tomllib.loads(fixed)["package"] if p["name"] == "direct"]
+    assert sorted(locked) == ["1.1", "2.1"]
+    changed = automation.sandbox.read("dependabot/pip/direct", "service/pyproject.toml")
+    assert changed.decode() == member.format("1.1", "2.1")
+
+
 def test_a_conflict_that_uv_finds_is_reported_in_its_own_words(
     automation: Automation, clean_uv: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

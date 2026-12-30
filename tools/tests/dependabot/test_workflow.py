@@ -39,7 +39,9 @@ def test_the_schedule_avoids_the_busy_start_of_the_hour() -> None:
 
 @pytest.mark.proves("ADR-0010")
 def test_the_built_in_token_is_enough_so_no_secret_can_expire() -> None:
-    assert workflow(AUTO_FIX)["permissions"] == PERMISSIONS
+    [job] = workflow(AUTO_FIX)["jobs"].values()
+    assert workflow(AUTO_FIX)["permissions"] == {}
+    assert job["permissions"] == PERMISSIONS
     for name in (AUTO_FIX, REHEARSAL):
         assert "secrets" not in (FOLDER / name).read_text("utf-8")
 

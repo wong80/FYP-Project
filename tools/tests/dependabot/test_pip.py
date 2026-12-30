@@ -238,3 +238,21 @@ def test_the_highest_patched_version_of_all_alerts_is_used() -> None:
     tree = Tree({"requirements.txt": "requests==2.9.0\n"})
     alerts = (alert(patched="2.9.2", number=1), alert(patched="2.10.0", number=2))
     assert after(plan(target(*alerts), tree), tree) == {"requirements.txt": "requests==2.10.0\n"}
+
+
+def test_pins_for_different_pythons_stay_in_their_own_release_line() -> None:
+    old, new = 'numpy=={}; python_version < "3.9"\n', 'numpy=={}; python_version >= "3.9"\n'
+    tree = Tree({"requirements.txt": old.format("1.26.0") + new.format("2.0.0")})
+    first = alert("numpy", "1.26.4", number=1)
+    second = alert("numpy", "2.0.2", number=2, vulnerable=">= 2.0.0, < 2.0.2")
+    both = after(plan(target(first, second), tree), tree)
+    assert both == {"requirements.txt": old.format("1.26.4") + new.format("2.0.2")}
+    only_new = after(plan(target(second), tree), tree)
+    assert only_new == {"requirements.txt": old.format("1.26.0") + new.format("2.0.2")}
+
+
+@pytest.mark.parametrize("written", ["numpy>=1.26.4,<2", "numpy==1.26.4", "numpy==1.26.*"])
+def test_a_release_line_without_the_vulnerability_needs_nothing(written: str) -> None:
+    tree = Tree({"requirements.txt": f"{written}\n"})
+    newer = alert("numpy", "2.0.2", vulnerable=">= 2.0.0, < 2.0.2")
+    assert skipped(plan(target(newer), tree)).fixed

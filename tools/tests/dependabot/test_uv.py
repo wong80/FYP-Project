@@ -137,6 +137,15 @@ def test_a_newer_copy_for_another_python_is_not_lowered_with_the_old_one() -> No
     assert outcome.commands[0].argv[-1] == "numpy>=1.26.4"
 
 
+def test_two_vulnerable_copies_each_get_the_fix_of_their_own_release_line() -> None:
+    copies = lock(ROOT, package("numpy", "2.0.0"), package("numpy", "1.26.0"))
+    first = alert("numpy", "1.26.4", manifest="uv.lock", number=1)
+    second = alert("numpy", "2.0.2", manifest="uv.lock", number=2, vulnerable=">= 2.0.0, < 2.0.2")
+    outcome = planned(plan(target(first, second), Tree({"uv.lock": copies})))
+    assert outcome.before == "1.26.0"
+    assert outcome.commands[0].argv[-1] == "numpy>=1.26.4"
+
+
 def test_a_package_that_is_not_locked_needs_nothing() -> None:
     outcome = skipped(plan(target(alert("django", "5.0.1", manifest="uv.lock")), WORKSPACE))
     assert outcome.fixed
