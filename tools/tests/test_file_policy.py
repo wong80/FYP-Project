@@ -15,11 +15,11 @@ def write(root: Path, name: str, text: str) -> Path:
 
 
 def test_large_files_need_an_explicit_exception(tmp_path: Path) -> None:
-    small = write(tmp_path, "a.py", "x")
+    small = write(tmp_path, "a.py", "x" * 2000)
     large = write(tmp_path, "compile_commands.json", "x" * 2001)
     allowed = write(tmp_path, "data/a.xlsx", "x" * 2001)
     found = oversized(tmp_path, [small, large, allowed], limit=2000, allowed=["data/*"])
-    assert [finding.path for finding in found] == [large]
+    assert [(finding.path, finding.line) for finding in found] == [(large, 1)]
     assert "2001 bytes" in found[0].message
 
 
@@ -73,7 +73,7 @@ def test_placeholders_and_binary_files_are_not_secrets(tmp_path: Path) -> None:
 def test_a_private_file_that_git_can_see_is_reported_by_its_name(tmp_path: Path, name: str) -> None:
     path = write(tmp_path, name, "campus-word\n")
     (finding,) = leaked_secrets(tmp_path, [path])
-    assert finding.path == path
+    assert (finding.path, finding.line) == (path, 1)
     assert "private file" in finding.message
     assert "campus-word" not in finding.message
 
