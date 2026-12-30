@@ -57,7 +57,11 @@ default_item_type = "ref"
 
 [tool.poe.tasks.fix]
 help = "Apply formatting and safe lint fixes"
-sequence = [{ cmd = "ruff check --fix ." }, { cmd = "ruff format ." }]
+sequence = [
+    { cmd = "ruff format ." },
+    { cmd = "ruff check --fix ." },
+    { cmd = "ruff format ." },
+]
 
 [tool.poe.tasks.format-check]
 help = "Fail when a file is not formatted"
