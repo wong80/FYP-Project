@@ -198,7 +198,8 @@ def test_the_command_in_that_explanation_works_from_the_repository_root() -> Non
 
 
 @pytest.mark.slow
-@pytest.mark.proves("T1", "T7", "ADR-0005")
+@pytest.mark.filterwarnings("ignore:This module was deprecated in version 0.3.0:DeprecationWarning")
+@pytest.mark.proves("T1", "T7", "ADR-0003", "ADR-0005")
 def test_mljar_is_repeatable_and_survives_saving(history: pd.DataFrame, tmp_path: Path) -> None:
     plan = CONFIG.mljar.model_copy(
         update={"algorithms": ["LightGBM"], "folds": 2, "fold_hours": 168}

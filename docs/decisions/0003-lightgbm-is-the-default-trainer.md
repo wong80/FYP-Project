@@ -22,3 +22,5 @@ uv run --extra mljar poe evidence --with-mljar
 ## Consequences
 
 Training takes seconds instead of minutes, so tests can train real models, and the image is much smaller. Look at this again when there is more than one year of data or a new kind of input.
+
+MLJAR loads a plotting package that warns about one of its own old modules. Tests normally fail on any warning, so the slow test ignores exactly this one.
