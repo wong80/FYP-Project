@@ -26,5 +26,5 @@ def _leaves(value: Any, path: str = "") -> Iterator[tuple[str, Any]]:
 
 def _same(before: Any, now: Any, tolerance: float) -> bool:
     if isinstance(before, float) and isinstance(now, float):
-        return math.isclose(before, now, rel_tol=tolerance)
+        return math.isclose(before, now, rel_tol=tolerance, abs_tol=tolerance)
     return bool(before == now)
