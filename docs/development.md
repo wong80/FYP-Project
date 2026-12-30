@@ -45,7 +45,7 @@ uv run poe check
 | `uv run poe evidence --check` | nothing | 1 minute | Linux and Windows |
 | `uv run --extra mljar poe test -m slow` | Java and the internet | 2 minutes | Linux |
 | `uv run poe stack` | Docker | 3 minutes | Linux |
-| `uv run poe firmware-build` | the PlatformIO registry | 5 minutes at first | Linux, all five programs |
+| `uv run poe firmware-build` | the PlatformIO registry | 5 minutes at first | Linux and Windows, all five programs |
 
 CI also runs the database tests on the TimescaleDB image. To do the same here:
 
