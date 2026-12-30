@@ -99,15 +99,36 @@ def test_a_backtest_covers_six_windows_unless_told_otherwise() -> None:
     assert parser.parse_args(["backtest", "export.xlsx", "--windows", "2"]).windows == 2
 
 
+@pytest.mark.parametrize("windows", ["0", "-1", "two"])
+def test_a_backtest_without_a_window_is_refused(
+    windows: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as stop:
+        cli.build_parser().parse_args(["backtest", "export.xlsx", f"--windows={windows}"])
+    assert stop.value.code == 2
+    assert "at least 1" in capsys.readouterr().err
+
+
 def test_dates_are_parsed_and_checked() -> None:
     options = cli.build_parser().parse_args(
         ["replay", "--start", "2024-11-23", "--end", "2024-12-01T05:00"]
     )
     assert str(options.start) == "2024-11-23 00:00:00"
     assert str(options.end) == "2024-12-01 05:00:00"
+
+
+@pytest.mark.parametrize(
+    ("written", "reason"),
+    [
+        ("yesterday-ish", "is not a date such as"),
+        ("now", "is not a date such as"),
+        ("01/02/2026", "is not a date such as"),
+        ("2024-11-23T00:00+08:00", "without a time zone"),
+    ],
+)
+def test_a_date_that_could_mean_something_else_is_refused(
+    written: str, reason: str, capsys: pytest.CaptureFixture[str]
+) -> None:
     with pytest.raises(SystemExit):
-        cli.build_parser().parse_args(["replay", "--start", "yesterday-ish", "--end", "2024-12-01"])
-    with pytest.raises(SystemExit):
-        cli.build_parser().parse_args(
-            ["replay", "--start", "2024-11-23T00:00+08:00", "--end", "2024-12-01"]
-        )
+        cli.build_parser().parse_args(["replay", "--start", written, "--end", "2026-12-01"])
+    assert reason in capsys.readouterr().err
