@@ -1,5 +1,4 @@
 import json
-import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -67,14 +66,15 @@ def test_nothing_happens_for_clean_ignored_missing_and_foreign_files(root: Path,
     assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
 
 
-def test_the_settings_run_this_check_after_every_edit() -> None:
+def test_the_settings_run_this_check_after_every_edit_without_a_shell() -> None:
     [entry] = SETTINGS["hooks"]["PostToolUse"]
     assert entry["matcher"] == "Edit|Write"
     [hook] = entry["hooks"]
-    text = Template(hook["command"]).substitute(CLAUDE_PROJECT_DIR=REPOSITORY.as_posix())
-    command = shlex.split(text)
-    assert command[-4:] == ["python", "-m", "tools.policy", "--hook"]
-    result = run(command, REPOSITORY / "pyproject.toml")
+    assert (hook["command"], hook.get("shell")) == ("uv", None)
+    folder = {"CLAUDE_PROJECT_DIR": str(REPOSITORY)}
+    arguments = [Template(text).substitute(folder) for text in hook["args"]]
+    assert arguments[-4:] == ["python", "-m", "tools.policy", "--hook"]
+    result = run(["uv", *arguments], REPOSITORY / "pyproject.toml")
     assert result.returncode == 0, result.stderr
 
 
