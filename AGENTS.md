@@ -11,7 +11,7 @@ Run everything from the repository root. The same commands work in PowerShell, b
 | `uv sync` | Install the locked toolchain. Needed once per clone or worktree |
 | `uv run poe check` | Everything that must pass before a commit. Needs no Docker and no network |
 | `uv run poe test -k name` | One test. Arguments go to pytest |
-| `uv run poe fix` | Formatting and safe lint fixes |
+| `uv run poe fix` | Formatting and safe lint fixes. Split text beyond 100 characters yourself |
 | `uv run poe policy` | Repository rules only, in seconds |
 | `uv run poe mutants module tests` | Whether the tests notice mistakes in a module |
 | `uv run poe evidence` | Measure the numbers in the documentation again |
