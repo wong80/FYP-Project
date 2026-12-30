@@ -1,0 +1,13 @@
+{
+  "rules": {
+    "UsersData": {
+      "$device": {
+        "readings": {
+          "$epoch": {
+            ".write": "auth !== null && auth.uid === $device && newData.exists()"
+          }
+        }
+      }
+    }
+  }
+}

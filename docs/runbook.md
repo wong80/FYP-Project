@@ -133,7 +133,8 @@ docker compose exec scheduler chiller --guardrails /tmp/trial.yaml train --force
 ## Connect the ESP32
 
 1. Open the Firebase console, then **Project settings > Service accounts**, and generate a private key. Save it in the folder `deploy` as `firebase-service-account.json`. Git ignores this file.
-2. Set these values in `.env`:
+2. Open **Realtime Database > Rules**, replace everything with the content of `contracts/firebase-rules.json` and publish it. From then on a device can store its own readings and nothing else. If another program uses this database, add its rules first.
+3. Set these values in `.env`:
 
     ```ini
     FIREBASE_DB_URL=https://your-project-default-rtdb.asia-southeast1.firebasedatabase.app
@@ -141,7 +142,7 @@ docker compose exec scheduler chiller --guardrails /tmp/trial.yaml train --force
     FIREBASE_SA_FILE=./deploy/firebase-service-account.json
     ```
 
-3. Start again with `uv run poe up`. New readings are stored as source `esp32` every hour.
+4. Start again with `uv run poe up`. New readings are stored as source `esp32` every hour.
 
 The model still learns from the building data. Set `training.source` to `esp32` when the device has collected at least 14 weeks: twelve to learn from and two to be judged on.
 

@@ -10,6 +10,7 @@ Each reading is stored at `/UsersData/<uid>/readings/<key>`.
 - **Value:** described by [esp32-reading.schema.json](esp32-reading.schema.json). `timestamp` is the same instant in Malaysian time.
 - **Silent meter:** its three fields are left out. The other phases are still sent.
 - **Single-phase device:** the same format with phase 1 only.
+- **Access:** [firebase-rules.json](firebase-rules.json) lets a device store its own readings and nothing else. The service reads as administrator, so these rules don't apply to it.
 
 | Sample | Shows |
 |---|---|

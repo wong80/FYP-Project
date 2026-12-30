@@ -2,6 +2,12 @@
 
 What is missing, in the order that makes sense. Each item ends with the test that proves it, so a person or an agent can start with that test.
 
+## Only the owner can do this
+
+Change the eduroam, Wi-Fi and Firebase passwords that the first version of the device used. Its passwords were moved out of the repository, but the address of the database is still in old commits, so its rules have to protect it.
+
+**Done when** the old passwords no longer work, the Firebase API key is restricted to the Identity Toolkit API, which is the only one the device needs it for, and [the database rules](runbook.md#connect-the-esp32) are published.
+
 ## Next
 
 ### Tell somebody when something fails (M7, M5)
