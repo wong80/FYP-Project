@@ -66,12 +66,14 @@ struct SimulatedServer {
   std::map<std::string, std::string> database;
 };
 
+inline constexpr char defaultDatabaseUrl[] = "https://example-meter.firebasedatabase.app";
+
 struct DeviceSetup {
   std::size_t phases = 3;
   bool eduroamConfigured = true;
   bool privateNetworkConfigured = true;
   bool accountConfigured = true;
-  std::string databaseUrl = "https://example-meter.firebasedatabase.app";
+  std::string databaseUrl = defaultDatabaseUrl;
 };
 
 class World {

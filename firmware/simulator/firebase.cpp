@@ -1,15 +1,15 @@
 #include "firebase.h"
 
 #include <optional>
+#include <string>
 
 namespace simulator {
 
 namespace {
 
 constexpr milliseconds tokenLifetime{3'600'000};
-const std::string signInUrl =
+constexpr char signInUrl[] =
     "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=";
-const std::string readingsUrl = databaseUrl + "/UsersData/" + userId + "/readings/";
 
 std::optional<std::string> between(const std::string& text, const std::string& before,
                                    const std::string& after) {
@@ -27,13 +27,14 @@ telemetry::HttpResponse refusal(int status, const std::string& message) {
 }
 
 telemetry::HttpResponse signIn(World& world, const telemetry::HttpRequest& request) {
-  if (request.url != signInUrl + apiKey) return refusal(400, "API key not valid");
-  const bool knownUser = request.body.find("\"email\":\"" + email + "\"") != std::string::npos;
+  if (request.url != std::string(signInUrl) + apiKey) return refusal(400, "API key not valid");
+  const std::string expectedEmail = std::string("\"email\":\"") + email + "\"";
+  const bool knownUser = request.body.find(expectedEmail) != std::string::npos;
   if (!knownUser || world.server.refusesPassword) return refusal(400, "INVALID_LOGIN_CREDENTIALS");
   const std::string token = "token-" + std::to_string(++world.server.tokensIssued);
   world.server.tokenExpiry[token] = world.now() + tokenLifetime;
-  return {200, R"({"kind": "identitytoolkit#VerifyPasswordResponse", "localId": ")" + userId +
-                   R"(", "email": ")" + email + R"(", "idToken": ")" + token +
+  return {200, std::string(R"({"kind": "identitytoolkit#VerifyPasswordResponse", "localId": ")") +
+                   userId + R"(", "email": ")" + email + R"(", "idToken": ")" + token +
                    R"(", "registered": true, "expiresIn": "3600"})"};
 }
 
@@ -45,6 +46,8 @@ bool isAuthorised(const World& world, const std::string& url) {
 }
 
 telemetry::HttpResponse store(World& world, const telemetry::HttpRequest& request) {
+  const std::string readingsUrl =
+      std::string(defaultDatabaseUrl) + "/UsersData/" + userId + "/readings/";
   const auto key = between(request.url, readingsUrl, ".json");
   if (!key) return {404, R"({"error": "404 Not Found"})"};
   if (!isAuthorised(world, request.url)) return {401, R"({"error": "Auth token is expired"})"};

@@ -157,25 +157,28 @@ JsonLine answerQueue(std::istream& in) {
   return JsonLine().numbers("taken", taken).numbers("waiting", waiting).number("lost", lost);
 }
 
-const std::map<std::string, Answer> answers{
-    {"timestamp", answerTimestamp},
-    {"epoch", answerEpoch},
-    {"valid", answerValid},
-    {"clock_registers", answerClockRegisters},
-    {"clock_time", answerClockTime},
-    {"reading", answerReading},
-    {"event", answerEvent},
-    {"json_text", answerJsonText},
-    {"find_text", answerFindText},
-    {"headers", answerHeaders},
-    {"schedule", answerSchedule},
-    {"queue", answerQueue},
-    {"queued_reading", answerQueuedReading},
-};
+std::map<std::string, Answer> knownAnswers() {
+  return {
+      {"timestamp", answerTimestamp},
+      {"epoch", answerEpoch},
+      {"valid", answerValid},
+      {"clock_registers", answerClockRegisters},
+      {"clock_time", answerClockTime},
+      {"reading", answerReading},
+      {"event", answerEvent},
+      {"json_text", answerJsonText},
+      {"find_text", answerFindText},
+      {"headers", answerHeaders},
+      {"schedule", answerSchedule},
+      {"queue", answerQueue},
+      {"queued_reading", answerQueuedReading},
+  };
+}
 
 }
 
 int main() {
+  const std::map<std::string, Answer> answers = knownAnswers();
   std::string line;
   while (std::getline(std::cin, line)) {
     std::istringstream in(line);

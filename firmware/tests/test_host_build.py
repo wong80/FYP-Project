@@ -23,10 +23,9 @@ UNUSED = """int main() {
   int unused = 1;
 }
 """
-FILLED_BEFORE_MAIN = """#include <string>
-extern const std::string first;
-const std::string second = first + "!";
-int main() { return second.size() == 1; }
+FILLED_BEFORE_MAIN = """int first();
+extern const int second;
+const int second = first() + 1;
 """
 
 

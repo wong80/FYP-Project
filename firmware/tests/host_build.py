@@ -1,12 +1,22 @@
+import os
 import subprocess
 import sys
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 FIRMWARE = Path(__file__).resolve().parents[1]
 LIBRARY = FIRMWARE / "lib" / "telemetry" / "src"
 SIMULATOR = FIRMWARE / "simulator"
-WARNINGS = ("-Wall", "-Wextra", "-Wpedantic", "-Werror", "-Wshadow", "-Wconversion")
+WARNINGS = (
+    "-Wall",
+    "-Wextra",
+    "-Wpedantic",
+    "-Werror",
+    "-Wshadow",
+    "-Wconversion",
+    "-Wglobal-constructors",
+)
 RUNTIME_CHECKS = (
     "-fsanitize=undefined",
     "-U_LIBCPP_HARDENING_MODE",
@@ -23,12 +33,10 @@ class CompileError(RuntimeError):
     pass
 
 
-def run_compiler(arguments: Iterable[str], folder: Path | None = None) -> None:
+def run_compiler(arguments: Iterable[str]) -> None:
     command = [sys.executable, "-m", "ziglang", "c++", *OPTIMISE, *WARNINGS, *RUNTIME_CHECKS]
     command += [f"-I{LIBRARY}", *arguments]
-    result = subprocess.run(
-        command, capture_output=True, text=True, check=False, timeout=900, cwd=folder
-    )
+    result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=900)
     if result.returncode != 0:
         raise CompileError(result.stderr)
 
@@ -55,5 +63,11 @@ def compile_cpp(sources: Iterable[Path], output: Path, *flags: str) -> Path:
 
 def compile_objects(sources: Iterable[Path], folder: Path, *flags: str) -> list[Path]:
     folder.mkdir(exist_ok=True)
-    run_compiler([*flags, "-c", *(str(source) for source in sources)], folder)
-    return sorted(folder.iterdir())
+
+    def compile_object(source: Path) -> Path:
+        result = folder / f"{source.stem}.o"
+        run_compiler([*flags, "-c", str(source), "-o", str(result)])
+        return result
+
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        return list(pool.map(compile_object, sources))

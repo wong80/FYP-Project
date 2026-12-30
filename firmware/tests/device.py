@@ -20,7 +20,11 @@ from firmware.tests.host_build import (
 INCLUDE = FIRMWARE / "include"
 ARDUINO = SIMULATOR / "arduino"
 HOST_FILES = FIRMWARE / ".host"
-INCLUDE_FLAGS = (f"-I{platformio_project.SOURCES}", f"-I{ARDUINO}")
+ARDUINO_FLAGS = (
+    f"-I{platformio_project.SOURCES}",
+    f"-I{ARDUINO}",
+    "-Wno-global-constructors",
+)
 
 
 def include_folder(files: dict[str, str]) -> Path:
@@ -97,14 +101,14 @@ class BoardBuilder:
         inputs = [
             *(path for path in chosen if path not in drivers),
             *self.once("library", library_sources()),
-            *self.once("board", [ARDUINO / "board.cpp"], *INCLUDE_FLAGS),
+            *self.once("board", [ARDUINO / "board.cpp"], *ARDUINO_FLAGS),
         ]
         for path in drivers:
-            inputs += self.once(path.stem, [path], f"-I{include_folder(shared)}", *INCLUDE_FLAGS)
+            inputs += self.once(path.stem, [path], f"-I{include_folder(shared)}", *ARDUINO_FLAGS)
         definitions = platformio_project.definitions(environment)
         program = Path(tempfile.mkdtemp(prefix=f"{environment} ", dir=self.folder)) / "device"
         return Board(
-            compile_cpp(inputs, program, *definitions, *flags, f"-I{include}", *INCLUDE_FLAGS),
+            compile_cpp(inputs, program, *definitions, *flags, f"-I{include}", *ARDUINO_FLAGS),
             include,
         )
 
