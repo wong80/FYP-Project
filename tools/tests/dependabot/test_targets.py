@@ -42,6 +42,17 @@ def test_alerts_for_one_package_and_manifest_become_one_fix_for_the_highest_vers
     assert str(grouped[0].patched) == "2.10.0"
 
 
+@pytest.mark.parametrize(
+    ("ecosystem", "lower", "higher"),
+    [("pip", "2.0rc1", "2.0.post1"), ("npm", "2.0.0-alpha.1", "2.0.0-alpha.beta")],
+)
+def test_each_ecosystem_compares_versions_by_its_own_rules(
+    ecosystem: str, lower: str, higher: str
+) -> None:
+    alerts = [alert(patched=patched, ecosystem=ecosystem) for patched in (higher, lower)]
+    assert str(target(*alerts).patched) == higher
+
+
 def test_names_that_mean_the_same_package_are_grouped() -> None:
     pip = [alert("Foo_Bar", number=1), alert("foo.bar", number=2)]
     npm = [alert("foo_bar", ecosystem="npm", number=3), alert("foo-bar", ecosystem="npm", number=4)]
@@ -67,7 +78,8 @@ def test_a_workspace_member_and_its_lock_file_become_one_fix() -> None:
 def test_a_malformed_lock_file_does_not_stop_the_other_alerts(lock: str) -> None:
     tree = Tree({"uv.lock": lock, "requirements.txt": "flask==1.0\n"})
     alerts = [alert(manifest="pyproject.toml"), alert("flask", "1.1", number=8)]
-    assert len(group(alerts, tree)) == 2
+    manifests = [found.manifest for found in group(alerts, tree)]
+    assert manifests == ["pyproject.toml", "requirements.txt"]
 
 
 @pytest.mark.parametrize(

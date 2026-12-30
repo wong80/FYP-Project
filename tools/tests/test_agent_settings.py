@@ -90,9 +90,10 @@ def test_agents_may_run_the_same_checks_in_every_shell() -> None:
     assert not any("up" in rule.split() or "firmware-build" in rule for rule in allowed)
 
 
-def test_agents_may_not_read_secrets() -> None:
+def test_agents_may_not_read_secrets_in_any_folder() -> None:
     denied = SETTINGS["permissions"]["deny"]
-    assert {"Read(.env)", "Read(firmware/include/secrets.h)"} <= set(denied)
+    account = "Read(deploy/firebase-service-account.json)"
+    assert {"Read(.env)", account, "Read(**/include/secrets.h)"} <= set(denied)
 
 
 def test_the_slowest_documented_command_is_not_cut_off() -> None:

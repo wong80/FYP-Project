@@ -81,6 +81,11 @@ def test_versions_sort_by_their_own_rules_and_not_as_text(
         ("1.0", "1.0.0", parse_python),
         ("v1.2", "1.2.0", parse_python),
         ("1.0-alpha.1", "1.0a1", parse_python),
+        ("1.0beta2", "1.0b2", parse_python),
+        ("1.0c1", "1.0rc1", parse_python),
+        ("1.0pre1", "1.0rc1", parse_python),
+        ("1.0-preview.1", "1.0rc1", parse_python),
+        ("1.0a", "1.0a0", parse_python),
         ("1.0-1", "1.0.post1", parse_python),
         ("1.0.dev", "1.0.dev0", parse_python),
         ("v1.2.3", "1.2.3", parse_semantic),
@@ -102,13 +107,15 @@ def test_anything_else_is_rejected(parse: Parse, text: str) -> None:
         parse(text)
 
 
+STAGES = ("a", "alpha", "b", "beta", "c", "rc", "pre", "preview")
 numbers = st.integers(min_value=0, max_value=12)
+serial = st.one_of(st.just(""), numbers)
 release = st.lists(numbers, min_size=1, max_size=4).map(lambda parts: ".".join(map(str, parts)))
 python_versions = st.builds(
     lambda epoch, body, stage, post, dev, local: f"{epoch}{body}{stage}{post}{dev}{local}",
     st.sampled_from(["", "", "", "1!"]),
     release,
-    st.one_of(st.just(""), st.builds("{}{}".format, st.sampled_from(["a", "b", "rc"]), numbers)),
+    st.one_of(st.just(""), st.builds("{}{}".format, st.sampled_from(STAGES), serial)),
     st.one_of(st.just(""), numbers.map(".post{}".format)),
     st.one_of(st.just(""), numbers.map(".dev{}".format)),
     st.sampled_from(["", "", "+cpu", "+cu118", "+2.local", "+local.2"]),

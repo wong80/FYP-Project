@@ -1,4 +1,8 @@
+import os
 import re
+import shutil
+import subprocess
+import sys
 import tomllib
 from collections.abc import Iterator
 from pathlib import Path
@@ -72,3 +76,19 @@ def test_a_task_needs_no_shell_and_explains_itself(name: str) -> None:
     assert TASKS[name]["help"]
     for command in commands(TASKS[name]):
         assert not re.search(r"[|;&<>`$]", command)
+
+
+def test_fix_splits_a_long_line_before_it_complains_about_it(tmp_path: Path) -> None:
+    shutil.copy(ROOT / "pyproject.toml", tmp_path)
+    example = tmp_path / "example.py"
+    example.write_text(f"VALUES = {[10**9] * 10}\n", "utf-8")
+    programs = os.pathsep.join([str(Path(sys.executable).parent), os.environ["PATH"]])
+    result = subprocess.run(
+        [sys.executable, "-m", "poethepoet", "-C", str(tmp_path), "fix"],
+        env=os.environ | {"PATH": programs},
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert len(example.read_text("utf-8").splitlines()) == 12

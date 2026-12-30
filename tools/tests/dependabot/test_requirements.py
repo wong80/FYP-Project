@@ -21,6 +21,9 @@ from tools.dependabot.versions import parse_python
         ("requests ~= 2.28.1", "2.28.4", "requests ~= 2.28.4"),
         ("requests~=2.28", "2.32.0", "requests~=2.32"),
         ("requests~=2.28", "2.32.4", "requests~=2.32,>=2.32.4"),
+        ("requests~=2.28,!=2.30", "2.32.4", "requests~=2.32,>=2.32.4,!=2.30"),
+        ("requests~=2.28", "2.32.0rc1", "requests~=2.32rc1"),
+        ("requests~=2.28", "2.32.4rc1", "requests~=2.32,>=2.32.4rc1"),
         ("requests>=1.2,<2", "1.9.1", "requests>=1.9.1,<2"),
         ("requests<2,>=1.2", "1.9.1", "requests<2,>=1.9.1"),
         ("requests >= 1.2, < 2", "1.9.1", "requests >= 1.9.1, < 2"),
@@ -61,6 +64,8 @@ def test_the_minimum_rises_and_everything_else_stays(
         ("requests~=1.4", "2.5.3", "requests~=2.5,>=2.5.3"),
         ("requests~=1.4.2", "1.5.0", "requests~=1.5.0"),
         ("requests==1.2.*", "1.3.4", "requests>=1.3.4,==1.3.*"),
+        ("requests~=1.4", "2", "requests~=2.0"),
+        ("requests==1.2.*", "2", "requests==2.0.*"),
     ],
 )
 def test_an_upper_limit_moves_only_when_it_excludes_the_patched_version(
@@ -113,6 +118,7 @@ def test_the_old_minimum_is_reported_for_the_title(requirement: str, before: str
         ("requests>=two", "not a version"),
         ("requests=>2", "range"),
         ("requests>=1.2 <2", "range"),
+        ("requests~=2", "range"),
     ],
 )
 def test_an_entry_that_cannot_be_raised_safely_is_an_error(requirement: str, reason: str) -> None:

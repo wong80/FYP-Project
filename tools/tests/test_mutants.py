@@ -46,6 +46,20 @@ def test_defaults() -> None:
     assert judge() is False
     assert judge(3) is None
 """
+PROGRAM = """
+import subprocess
+import sys
+
+
+def test_program() -> None:
+    command = [sys.executable, "-m", "pkg.program"]
+    assert subprocess.run(command, capture_output=True, text=True).stdout == "2\\n"
+"""
+SETTINGS = """
+[pytest]
+pythonpath = .
+addopts = --import-mode=importlib
+"""
 
 
 def changes(source: str) -> set[str]:
@@ -119,6 +133,21 @@ def test_changes_that_tests_cannot_or_need_not_notice_are_left_out(source: str) 
 def test_strong_tests_notice_every_mistake(project: Path) -> None:
     module = project / "src" / "pkg" / "rules.py"
     assert survivors(project, module, ["test_strong.py"]) == []
+
+
+def test_mistakes_in_a_package_are_noticed_by_the_tests_inside_it(project: Path) -> None:
+    package = (project / "src" / "pkg").rename(project / "pkg")
+    (project / "pytest.ini").write_text(SETTINGS, "utf-8")
+    (package / "tests").mkdir()
+    (project / "test_strong.py").rename(package / "tests" / "test_strong.py")
+    assert survivors(project, package / "rules.py", ["pkg/tests/test_strong.py"]) == []
+
+
+def test_mistakes_are_noticed_by_tests_that_start_the_program(project: Path) -> None:
+    package = (project / "src" / "pkg").rename(project / "pkg")
+    (package / "program.py").write_text("print(1 + 1)\n", "utf-8")
+    (project / "test_program.py").write_text(PROGRAM, "utf-8")
+    assert survivors(project, package / "program.py", ["test_program.py"]) == []
 
 
 def test_weak_tests_are_exposed_and_the_module_stays_untouched(

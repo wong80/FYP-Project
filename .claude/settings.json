@@ -31,7 +31,7 @@
     "deny": [
       "Read(.env)",
       "Read(deploy/firebase-service-account.json)",
-      "Read(firmware/include/secrets.h)"
+      "Read(**/include/secrets.h)"
     ]
   },
   "hooks": {

@@ -136,6 +136,7 @@ Rows without a time are not imported. You can date them yourself if `events.csv`
 
 ## Upgrading from the old firmware
 
+- **Folders:** after `git pull`, the folders `Single Phase System` and `Three Phase System` hold only files that were never in git, such as your `secrets.h` with real passwords. Copy the one of your device to `firmware/include`, look through the rest, then delete both folders.
 - **Firebase:** readings go to the same place, but their keys are now times instead of 0, 1, 2 and so on. Old entries stay where they are. Numbers are stored as numbers, and a silent meter is left out instead of being sent as `nan`.
 - **Single phase:** the fields are now `voltage1`, `current1` and `power1` instead of `voltage`, `current` and `power`.
 - **Card:** new rows go to `/readings.csv`. In the old `/log.csv` of the single-phase device the titles of voltage and current are swapped.

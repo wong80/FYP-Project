@@ -14,10 +14,8 @@ build/
 .env
 *.service-account.json
 deploy/firebase-service-account.json
-firmware/include/secrets.h
-firmware/**/include/secrets.h
-firmware/.pio/
-firmware/**/.pio/
+**/include/secrets.h
+.pio/
 firmware/.host/
 compile_commands.json
 .vscode/

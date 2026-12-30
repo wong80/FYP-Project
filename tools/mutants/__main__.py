@@ -22,14 +22,20 @@ def tests_pass(
         copy = Path(directory) / package.name
         shutil.copytree(package, copy, ignore=shutil.ignore_patterns("__pycache__"))
         (copy / module.relative_to(package)).write_text(source, encoding="utf-8")
-        search_path = [Path(directory), root, root / "service" / "src"]
+        search_path = (directory, str(root), str(root / "service" / "src"))
+        copy_first = {"PYTHONPATH": os.pathsep.join(search_path), "PYTHONSAFEPATH": "1"}
         command = [
             *(sys.executable, "-m", "pytest", "-x", "-q", "-n", "0", "-p", "no:cacheprovider"),
-            *("-o", "pythonpath=" + " ".join(f"'{path.as_posix()}'" for path in search_path)),
-            *tests,
+            *("-o", f"pythonpath='{Path(directory).as_posix()}'", "-p", package.name, *tests),
         ]
         try:
-            result = subprocess.run(command, cwd=root, capture_output=True, timeout=patience)
+            result = subprocess.run(
+                command,
+                cwd=root,
+                env=os.environ | copy_first,
+                capture_output=True,
+                timeout=patience,
+            )
         except subprocess.TimeoutExpired:
             return False
     return result.returncode == 0
