@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -8,6 +9,7 @@ from typing import Any
 import pytest
 
 REPOSITORY = Path(__file__).resolve().parents[2]
+SHELLS = ("Bash", "PowerShell")
 SETTINGS: dict[str, Any] = json.loads((REPOSITORY / ".claude" / "settings.json").read_text("utf-8"))
 
 
@@ -78,11 +80,24 @@ def test_the_settings_run_this_check_after_every_edit_without_a_shell() -> None:
     assert result.returncode == 0, result.stderr
 
 
-def test_agents_may_run_the_checks_but_not_read_secrets() -> None:
-    allowed, denied = SETTINGS["permissions"]["allow"], SETTINGS["permissions"]["deny"]
-    assert {"Bash(uv sync *)", "Bash(uv run poe check *)", "Bash(uv run poe test *)"} <= set(
-        allowed
-    )
+def test_agents_may_run_the_same_checks_in_every_shell() -> None:
+    allowed = SETTINGS["permissions"]["allow"]
+    rules = {shell: {r for r in allowed if r.startswith(f"{shell}(")} for shell in SHELLS}
+    assert set().union(*rules.values()) == set(allowed)
+    commands = [{r.partition("(")[2] for r in rules[shell]} for shell in SHELLS]
+    assert commands[0] == commands[1]
+    assert {"uv sync *)", "uv run poe check *)", "uv run poe test *)"} <= commands[0]
     assert not any("up" in rule.split() or "firmware-build" in rule for rule in allowed)
-    assert "Read(.env)" in denied
-    assert "Read(firmware/include/secrets.h)" in denied
+
+
+def test_agents_may_not_read_secrets() -> None:
+    denied = SETTINGS["permissions"]["deny"]
+    assert {"Read(.env)", "Read(firmware/include/secrets.h)"} <= set(denied)
+
+
+def test_the_slowest_documented_command_is_not_cut_off() -> None:
+    guide = (REPOSITORY / "docs" / "development.md").read_text("utf-8")
+    rows = [line.split("|") for line in guide.splitlines() if line.startswith("| `uv run")]
+    minutes = [int(number) for row in rows for number in re.findall(r"\d+", row[3])]
+    limit = SETTINGS.get("env", {}).get("BASH_DEFAULT_TIMEOUT_MS", "120000")
+    assert max(minutes) * 60_000 < int(limit)
