@@ -13,7 +13,7 @@ import pytest
 import requests
 
 from chiller_forecast.domain.clock import HOUR, now_local
-from chiller_forecast.domain.columns import TARGET
+from chiller_forecast.domain.columns import ENERGY, TARGET
 from service.tests.support import make_readings
 
 pytestmark = pytest.mark.stack
@@ -29,6 +29,7 @@ PASSWORDS = {
     "GRAFANA_ADMIN_PASSWORD": "adm!n@3",
 }
 START, END = pd.Timestamp("2024-11-23"), pd.Timestamp("2024-12-08")
+LAST_COUNTER_OF_2024 = 4_212_735
 MEASURED_TRAINING = """
 import resource, subprocess
 subprocess.run(["chiller", "train"], check=True)
@@ -129,6 +130,7 @@ def recent(
     wait_for_a_new_hour_if_one_is_near()
     start = now_local().floor(HOUR) - 24 * 15 * HOUR
     readings = make_readings(24 * 15 + 1, start=str(start))
+    readings[ENERGY] += LAST_COUNTER_OF_2024
     export = tmp_path_factory.mktemp("export") / "recent.xlsx"
     readings.reset_index().to_excel(export, index=False)
     stack.compose("cp", str(export), "scheduler:/recent.xlsx")
