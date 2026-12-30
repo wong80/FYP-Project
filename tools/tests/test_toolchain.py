@@ -12,6 +12,7 @@ SETTINGS = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))
 DOCKERFILE = (ROOT / "service" / "Dockerfile").read_text("utf-8")
 TASKS = SETTINGS["tool"]["poe"]["tasks"]
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+CI = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text("utf-8"))
 
 
 def pinned_uv() -> str:
@@ -31,9 +32,15 @@ def test_ci_and_the_image_use_the_same_uv() -> None:
 
 
 def test_a_newer_commit_only_stops_the_checks_of_its_own_pull_request() -> None:
-    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text("utf-8"))
     group = "ci-${{ github.event.pull_request.number || github.sha }}"
-    assert workflow["concurrency"] == {"group": group, "cancel-in-progress": True}
+    assert CI["concurrency"] == {"group": group, "cancel-in-progress": True}
+
+
+@pytest.mark.proves("ADR-0002")
+@pytest.mark.parametrize("job", ["check", "evidence", "firmware"])
+def test_whatever_needs_no_docker_is_tried_on_windows_too(job: str) -> None:
+    systems = CI["jobs"][job].get("strategy", {}).get("matrix", {}).get("system", [])
+    assert [name.split("-")[0] for name in systems] == ["ubuntu", "windows"]
 
 
 @pytest.mark.proves("ADR-0002")
