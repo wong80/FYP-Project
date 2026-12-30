@@ -96,13 +96,10 @@ def test_the_dataset_description_counts_gaps_and_extremes() -> None:
 
 def test_the_validation_description_counts_each_reason(guardrails: Guardrails) -> None:
     readings = make_readings(24 * 30)
-    dead, inconsistent = readings.index[100], readings.index[200]
-    readings.loc[dead, "voltageA"] = 20.0
+    incomplete, *inconsistent = readings.index[[100, 200, 300]]
+    readings.loc[incomplete, "activePowerT"] = float("nan")
     readings.loc[inconsistent, "activePowerT"] = 999.0
     facts = describe_validation(readings, guardrails)
-    assert facts["quarantined"] == {
-        "phase_sum_mismatch": 1,
-        "phase_voltage_out_of_range;power_exceeds_apparent": 1,
-    }
-    assert facts["clean_rows"] == 24 * 30 - 2
-    assert facts["missing_hours"] == 2
+    assert facts["quarantined"] == {"phase_sum_mismatch": 2, "missing_value": 1}
+    assert facts["clean_rows"] == 24 * 30 - 3
+    assert facts["missing_hours"] == 3

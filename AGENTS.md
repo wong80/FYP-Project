@@ -9,7 +9,7 @@ Run everything from the repository root. The same commands work in PowerShell, b
 | Command | Use it for |
 |---|---|
 | `uv sync` | Install the locked toolchain. Needed once per clone or worktree |
-| `uv run poe check` | Everything that must pass before a commit. Needs no Docker and no network |
+| `uv run poe check` | Everything that must pass before you finish. Needs no Docker and no network |
 | `uv run poe test -k name` | One test. Arguments go to pytest |
 | `uv run poe fix` | Formatting and safe lint fixes. Split text beyond 100 characters yourself |
 | `uv run poe policy` | Repository rules only, in seconds |
@@ -21,7 +21,7 @@ Run everything from the repository root. The same commands work in PowerShell, b
 
 ## Rules
 
-1. **Test first.** Write the failing test, watch it fail for the right reason, then write the code. Commit the red test before the fix.
+1. **Test first.** Write the failing test, watch it fail for the right reason, then write the code. Commit the red test before the fix. It is the only commit that may fail the check.
 2. **No comments in code.** That includes docstrings and `noqa` or `type: ignore` markers, in every language and in code blocks. Say it with names, types and tests. Reasons go in Markdown.
 3. **Prove decisions.** An enforced guardrail or accepted decision needs a test marked `@pytest.mark.proves("D4")` or `@pytest.mark.proves("ADR-0003")`. Before you change behaviour, search for the marks of the rule you touch.
 4. **Measure numbers.** A figure in the documentation comes from a command in this repository. `docs/evidence.md` and `docs/evidence.json` are generated, so never edit them.
