@@ -6,6 +6,7 @@ from pathlib import Path
 
 from tools.policy.findings import Finding
 
+PRIVATE_FILES = (".env", "secrets.h", "*service-account.json")
 SECRETS = {
     "Google API key": re.compile(r"AIza[0-9A-Za-z_-]{35}"),
     "private key": re.compile(r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----"),
@@ -42,9 +43,17 @@ def read_text(path: Path) -> str | None:
     return data.decode("utf-8", errors="replace")
 
 
+def is_private(path: Path) -> bool:
+    return any(fnmatch(path.name, pattern) for pattern in PRIVATE_FILES)
+
+
 def leaked_secrets(root: Path, paths: Collection[Path]) -> list[Finding]:
     found = []
     for path in paths:
+        if is_private(path):
+            found.append(
+                Finding(path, 1, "private file that git can see; remove it from git and ignore it")
+            )
         text = read_text(root / path)
         if text is None:
             continue
