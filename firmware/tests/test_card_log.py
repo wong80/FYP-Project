@@ -97,3 +97,13 @@ def test_the_file_layout_is_the_same_for_one_phase(simulator: Simulator) -> None
     assert report.card["/readings.csv"].splitlines()[0] == CARD_HEADER
     assert rows_of(report.card["/readings.csv"])[0]["voltage1"] == "240.1"
     assert rows_of(report.card["/readings.csv"])[0]["voltage2"] == ""
+
+
+@pytest.mark.proves("ADR-0009")
+def test_every_computer_reports_the_files_of_the_card_in_the_same_order(
+    simulator: Simulator,
+) -> None:
+    names = [f"{letter}.txt" for letter in "hgafbecd"]
+    report = simulator.run("advance 1m", card=dict.fromkeys(names, ""))
+    assert list(report.card) == sorted(report.card)
+    assert len(report.card) > len(names)
