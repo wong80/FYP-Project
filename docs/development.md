@@ -41,11 +41,13 @@ uv run poe check
 
 | Task | Needs | Takes about | In CI |
 |---|---|---|---|
-| `uv run poe check` | nothing | 2 minutes | Linux and Windows |
-| `uv run poe evidence --check` | nothing | 1 minute | Linux and Windows |
-| `uv run --extra mljar poe test -m slow` | Java and the internet | 2 minutes | Linux |
+| `uv run poe check` | nothing | 1 minute, 3 in a new worktree, 8 on a new Windows machine | Linux and Windows |
+| `uv run poe evidence --check` | nothing | 1 to 2 minutes | Linux and Windows |
+| `uv run --extra mljar poe test -m slow` | Java and the internet | 1 minute | Linux |
 | `uv run poe stack` | Docker | 3 minutes | Linux |
 | `uv run poe firmware-build` | the PlatformIO registry | 5 minutes at first | Linux and Windows, all five programs |
+
+The first run on a machine also builds the C++ library for the firmware tests. Claude Code gives a command ten minutes in this repository, set in `.claude/settings.json`.
 
 CI also runs the database tests on the TimescaleDB image. To do the same here:
 
