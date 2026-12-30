@@ -34,10 +34,12 @@ struct SimulatedRtc {
   bool lostPower = false;
   bool garbled = false;
   std::int64_t fastBySeconds = 0;
+  std::int64_t nextAnswerWrongBySeconds = 0;
 };
 
 struct SimulatedCard {
   bool present = true;
+  bool mounted = false;
   bool full = false;
   std::optional<std::size_t> tearsAfter;
 };

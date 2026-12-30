@@ -54,6 +54,22 @@ def test_the_pins_the_owner_has_to_check_are_named(guide: str) -> None:
     assert "GPIO12" in checks
 
 
+def test_the_check_of_network_time_can_tell_whether_it_works(
+    guide: str, simulator: Simulator
+) -> None:
+    checks = section(guide, "Checks on the real hardware")
+    (event,) = re.findall(r"one minute fast.+?`(\w+)` row", checks)
+    reports = [simulator.run(f"rtc fast 1m\nntp {state}\nadvance 10m") for state in ("up", "down")]
+    assert [event in {row["event"] for row in report.events} for report in reports] == [True, False]
+
+
+def test_the_guide_asks_for_one_account_per_device(guide: str, simulator: Simulator) -> None:
+    devices = ("three_phase", "single_phase")
+    keys = [set(simulator.run(f"device {device}\nadvance 5m").database) for device in devices]
+    assert keys[0] == keys[1]
+    assert "its own Firebase account" in section(guide, "First flash on Windows")
+
+
 def test_the_screen_example_is_a_page_the_device_shows(guide: str, simulator: Simulator) -> None:
     (example,) = re.findall(r"```text\n(.+?)```", section(guide, "What the screen shows"), re.S)
     assert example.splitlines() == simulator.run("advance 3m").pages[-1]

@@ -65,6 +65,20 @@ def test_the_rtc_keeps_a_long_outage_on_time(simulator: Simulator) -> None:
     assert max(map(abs, report.clock_errors)) <= 2
 
 
+def test_a_rtc_that_goes_wrong_is_ignored_while_network_time_works(simulator: Simulator) -> None:
+    report = simulator.run("advance 65m\nrtc fast 1h\nadvance 5h")
+    assert max(map(abs, report.clock_errors)) <= 1
+
+
+@pytest.mark.parametrize("before", ["", "advance 3h\n"])
+def test_one_wrong_answer_of_the_rtc_does_not_move_the_clock(
+    simulator: Simulator, before: str
+) -> None:
+    report = simulator.run(f"wifi all down\n{before}rtc misread 10h\nadvance 1d")
+    assert max(map(abs, report.clock_errors)) <= 1
+    assert len(report.readings) == pytest.approx(len(report.of("measured")), abs=1)
+
+
 def test_a_rtc_that_fails_later_does_not_stop_the_clock(simulator: Simulator) -> None:
     report = simulator.run("wifi all down\nadvance 5m\nrtc missing\nadvance 3h")
     assert all(row["epoch"] for row in report.readings)

@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -45,9 +46,14 @@ class Report:
 
     @property
     def clock_errors(self) -> list[int]:
-        measured = {line["at"] for line in self.of("measured")}
-        times = [int(row["epoch"]) for row in self.readings if row["epoch"]]
-        return [min((time - at for at in measured), key=abs) for time in times]
+        steps = [line for line in self.lines if line["kind"] in {"boot", "measured"}]
+        taken = [
+            line["at"]
+            for before, line in pairwise(steps)
+            if before["kind"] == line["kind"] == "measured"
+        ]
+        rows = zip(self.readings, taken, strict=True)
+        return [int(row["epoch"]) - at for row, at in rows if row["epoch"]]
 
     @property
     def events(self) -> list[dict[str, str]]:

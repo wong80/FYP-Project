@@ -52,11 +52,11 @@ void Recorder::pass() {
   const Uptime now = hardware_.clock.now();
   timekeeper_.update(now, notices_);
   network_.update(now, notices_);
-  card_.mountWhenDue(now);
   const Moment moment = momentAt(now);
   if (schedule_.isDue(moment)) {
-    recordReading(moment);
+    recordReading(moment, now);
   } else {
+    card_.mountWhenDue(now);
     uploadNextReading(moment, now);
   }
   keepNotices(moment);
@@ -76,12 +76,13 @@ Phases Recorder::readMeters() {
   return phases;
 }
 
-void Recorder::recordReading(const Moment& moment) {
+void Recorder::recordReading(const Moment& moment, Uptime now) {
   latest_ = readMeters();
   noteMeters(latest_);
   const std::string row = readingRow(moment, latest_);
   print(row);
-  const bool logged = card_.append(readingsFile, row);
+  const bool logged =
+      card_.append(readingsFile, row) || (card_.mount(now) && card_.append(readingsFile, row));
   if (!logged) ++readingsMissing_;
   noteCard(logged);
   if (moment.epoch && uplink_ && !waiting_.push(QueuedReading({*moment.epoch, latest_}))) {

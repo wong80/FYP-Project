@@ -11,7 +11,7 @@ namespace {
 
 using namespace std::chrono_literals;
 
-constexpr Uptime networkTimeStaysBetterFor = 2h;
+constexpr Uptime networkTimeStaysBetterFor = 4h;
 constexpr Uptime timeBetweenRtcChecks = 1h;
 constexpr Uptime timeBetweenRtcSearches = 60s;
 constexpr std::int64_t toleratedSeconds = 1;
@@ -23,6 +23,10 @@ std::optional<std::int64_t> trustedEpoch(const std::optional<RtcReading>& readin
   const int year = reading->malaysianTime.year;
   if (year < firstPlausibleYear || year > lastPlausibleYear) return std::nullopt;
   return epochFromMalaysianTime(reading->malaysianTime);
+}
+
+bool isClose(std::int64_t one, std::int64_t other) {
+  return one - other <= toleratedSeconds && other - one <= toleratedSeconds;
 }
 
 std::string signedSeconds(std::int64_t seconds) {
@@ -47,7 +51,7 @@ std::optional<std::int64_t> Timekeeper::epochAt(Uptime now) const {
 }
 
 void Timekeeper::compareWithRtc(Uptime now, Notices& notices) {
-  const auto reading = rtc_.read();
+  const auto reading = readRtcTwice();
   const auto epoch = trustedEpoch(reading);
   const bool networkTimeIsFresh =
       lastNetworkTime_ && now - *lastNetworkTime_ < networkTimeStaysBetterFor;
@@ -59,6 +63,15 @@ void Timekeeper::compareWithRtc(Uptime now, Notices& notices) {
   const bool rtcWasSet =
       reading && anchor_ && !rtcIsRight && rtc_.write(malaysianTime(*epochAt(now)));
   nextRtcCheck_ = now + (rtcIsRight || rtcWasSet ? timeBetweenRtcChecks : timeBetweenRtcSearches);
+}
+
+std::optional<RtcReading> Timekeeper::readRtcTwice() {
+  const auto first = rtc_.read();
+  const auto second = rtc_.read();
+  const auto before = trustedEpoch(first);
+  const auto after = trustedEpoch(second);
+  const bool isConfirmed = before == after || (before && after && isClose(*before, *after));
+  return isConfirmed ? second : std::nullopt;
 }
 
 void Timekeeper::adopt(std::int64_t epoch, Uptime now, std::string_view source, Notices& notices) {
@@ -74,7 +87,7 @@ void Timekeeper::adopt(std::int64_t epoch, Uptime now, std::string_view source, 
 
 bool Timekeeper::agreesWith(std::int64_t epoch, Uptime now) const {
   const auto current = epochAt(now);
-  return current && epoch - *current <= toleratedSeconds && *current - epoch <= toleratedSeconds;
+  return current && isClose(epoch, *current);
 }
 
 }
