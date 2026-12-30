@@ -111,5 +111,6 @@ These versions are pinned in other places:
 | PlatformIO | `pyproject.toml`, task `firmware-build` |
 | ESP32 platform and libraries | `firmware/platformio.ini` |
 | GitHub actions, by commit | `.github/workflows` |
+| What the source-only package `mljar-scikit-plot` needs | `pyproject.toml`, section `tool.uv.dependency-metadata` |
 
 The actions are `actions/checkout` 7.0.1 and `astral-sh/setup-uv` 10.4.2. A new LightGBM version may move the evidence a little. If the change is an improvement or tiny, run `uv run poe evidence` and commit the numbers.
