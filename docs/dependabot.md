@@ -33,8 +33,10 @@ It needs no secret. The reason is in [decision 10](decisions/0010-dependabot-use
 | `requirements*.txt`, `constraints.txt`, `setup.cfg`, `setup.py`, `pyproject.toml` | Raises the version and keeps the operator, extras and markers |
 | `package-lock.json`, `npm-shrinkwrap.json` and `package.json` | Raises the range if needed, then `npm update --package-lock-only` |
 | `go.mod` and `go.sum` | `go get`, then `go mod tidy` |
-| `*.csproj` and `Directory.Packages.props` | Raises the version, then `dotnet restore` if there is a lock file |
+| `*.csproj` and `Directory.Packages.props` | Raises the version, then `dotnet restore` if there is a lock file. Other projects that share a central version keep their old lock file, so restore them by hand |
 | GitHub workflow files | Plans the change. GitHub refuses the push, so make it by hand |
+
+Python packages rise to the lowest version that fixes all alerts of their release line. So with one pin per Python version, each pin stays usable for its Python.
 
 After running a package manager it looks at the files again and opens a pull request only if the vulnerable version is gone.
 

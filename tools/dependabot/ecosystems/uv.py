@@ -45,8 +45,9 @@ def plan(target: Target, files: Files) -> Plan | Skip:
         return already_fixed(target, lock)
     argv = ["uv", "lock", "--no-build", *_exemptions(content, name)]
     if vulnerable:
-        newer = any(parse(version) > target.patched for version in locked)
-        argv += ["--upgrade-package", f"{name}{'>=' if newer else '=='}{target.patched}"]
+        fix = target.fix_for(vulnerable[0])
+        newer = any(parse(version) > fix for version in locked)
+        argv += ["--upgrade-package", f"{name}{'>=' if newer else '=='}{fix}"]
     return Plan(
         before=vulnerable[0] if vulnerable else changes.before,
         edits=changes.edits,

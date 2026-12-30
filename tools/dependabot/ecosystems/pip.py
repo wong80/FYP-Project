@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import PurePosixPath
 from typing import Any
 
-from tools.dependabot.edits import Change, Changes, Editor, change_files
+from tools.dependabot.edits import Change, Changes, Editor, Raised, change_files
 from tools.dependabot.plan import (
     Files,
     FixError,
@@ -17,6 +17,7 @@ from tools.dependabot.plan import (
     not_declared,
 )
 from tools.dependabot.requirements import normalise, raise_requirement, requirement_name
+from tools.dependabot.versions import Version
 
 OTHER_LOCKS = ("poetry.lock", "pdm.lock")
 PROBE = "a declared requirement"
@@ -55,7 +56,17 @@ def plan(target: Target, files: Files) -> Plan | Skip:
 
 def raise_in(target: Target, files: Files, paths: Iterable[str]) -> Changes:
     editors = {path: edit for path in paths if (edit := _editor(path))}
-    return change_files(target, files, editors, raise_requirement)
+
+    def raise_vulnerable(requirement: str, highest: Version) -> Raised:
+        raised = raise_requirement(requirement, highest)
+        if raised.before is None:
+            return raised
+        lowest = raised.before.removesuffix(".*")
+        if not target.affects(lowest):
+            return Raised(requirement, requirement, raised.before)
+        return raise_requirement(requirement, target.fix_for(lowest))
+
+    return change_files(target, files, editors, raise_vulnerable)
 
 
 def _editor(path: str) -> Editor | None:

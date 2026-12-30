@@ -110,7 +110,7 @@ def test_hashes_of_the_old_release_are_never_left_behind() -> None:
 def test_an_already_fixed_manifest_needs_nothing(text: str) -> None:
     outcome = skipped(plan(target(alert()), Tree({"requirements.txt": text})))
     assert outcome.fixed
-    assert "2.32.4" in outcome.reason
+    assert outcome.reason == "requirements.txt has no vulnerable version of requests"
 
 
 @pytest.mark.parametrize(

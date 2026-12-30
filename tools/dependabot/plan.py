@@ -70,6 +70,11 @@ class Target:
     def affects(self, version: str) -> bool:
         return any(alert.affects(version) for alert in self.alerts)
 
+    def fix_for(self, version: str) -> Version:
+        current = self.alerts[0].parse(version)
+        fixes = [alert.version for alert in self.alerts if not self.affects(alert.patched)]
+        return min((fix for fix in fixes if fix > current), default=self.patched)
+
 
 @dataclass(frozen=True)
 class Command:
@@ -93,7 +98,7 @@ class Skip:
 
 
 def already_fixed(target: Target, path: str) -> Skip:
-    return Skip(f"{path} already has {target.package} {target.patched} or newer", fixed=True)
+    return Skip(f"{path} has no vulnerable version of {target.package}", fixed=True)
 
 
 def missing(path: str) -> Skip:
